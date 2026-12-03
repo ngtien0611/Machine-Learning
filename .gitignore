@@ -1,0 +1,12 @@
+__pycache__/
+.venv/
+data/dataset/
+data/cleaned_dataset/
+data/weather_labeled/
+/archive/
+/archive.zip
+models/*.pt
+models/*.joblib
+reports/*.json
+/reports/sunrise_review/
+.streamlit/secrets.toml
