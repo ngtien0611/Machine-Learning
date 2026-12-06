@@ -1,102 +1,91 @@
-# Nhận diện thời tiết qua ảnh bằng Machine Learning
+# Dự báo thời tiết với Machine Learning
 
-Ứng dụng nhận **một ảnh người dùng tải lên** và phân loại ảnh theo các lớp của bộ Multi-class Weather Dataset: `Cloudy`, `Foggy`, `Rainy`, `Shine`, `Sunrise`. Đây là nhận diện thời tiết trong ảnh, không phải dự báo thời tiết tương lai.
+Ứng dụng tìm địa điểm, hiển thị dự báo khí tượng và dùng một mô hình **Random Forest Regressor đã huấn luyện** để ước tính nhiệt độ cao nhất ngày mai. Bài toán học máy là hồi quy nhiệt độ theo °C. Dự báo Open-Meteo vẫn được hiển thị để đối chiếu.
 
-## Ý tưởng và thuật toán
+## 1. Lý thuyết và thuật toán
 
-Ứng dụng dùng **Support Vector Machine (SVM)** với kernel RBF — thuật toán machine learning truyền thống, không dùng CNN, mạng nơ-ron hay deep learning.
+Mỗi mẫu học là một cặp ngày liền nhau. Đầu vào gồm thời tiết của ngày hiện tại, mã điều kiện WMO, tọa độ và mùa trong năm; nhãn là nhiệt độ cao nhất của ngày kế tiếp.
 
-Ảnh không được đưa nguyên dạng vào SVM. Chương trình tự chạy các bước tiền xử lý và trích xuất đặc trưng trong code:
+Random Forest tạo nhiều cây quyết định trên các mẫu bootstrap và các tập đặc trưng ngẫu nhiên, sau đó lấy trung bình dự đoán. Cách này học được quan hệ phi tuyến giữa nhiệt độ, mưa, gió, mùa và vị trí, đồng thời ít nhạy với thang đo của từng biến. Mô hình có thể kém chính xác ở địa điểm hoặc thời tiết cực đoan chưa được đại diện trong dữ liệu.
 
-1. Đọc ảnh, áp dụng hướng xoay EXIF và đổi về RGB.
-2. Resize về 128 × 128 pixel.
-3. Trích xuất HOG để biểu diễn đường biên và kết cấu của ảnh.
-4. Tính histogram màu HSV.
-5. Ghép vector đặc trưng HOG và màu, chuẩn hóa bằng `StandardScaler`.
-6. SVM học cách phân biệt các lớp và xuất xác suất dự đoán.
+## 2. Dữ liệu và phân tích
 
-Một số lựa chọn khác là k-NN hoặc Random Forest. Với các thuật toán này, ảnh cũng cần được chuyển thành vector đặc trưng trước. Dự án chọn SVM vì phù hợp với tập ảnh có quy mô vừa và vector đặc trưng nhiều chiều.
+- `prepare_weather_data.py` tải dữ liệu ngày từ năm 2018 của 20 thành phố thuộc nhiều vùng khí hậu bằng [Open-Meteo Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api). Tệp dữ liệu được lưu tại `data/weather_forecast_daily.csv`.
+- Biến đầu vào: nhiệt độ cao/thấp, lượng mưa, mã thời tiết WMO, tốc độ gió cao nhất, vĩ độ/kinh độ và ngày trong năm.
+- Mục tiêu: `target_temperature_2m_max` — nhiệt độ cao nhất ngày tiếp theo.
+- Dữ liệu là tái phân tích ERA5 dạng lưới, không phải phép đo trực tiếp tại từng trạm.
+- `train_weather_model.py` tạo biểu đồ phân bố mục tiêu, nhiệt độ trung bình theo thành phố, ma trận tương quan, mức độ quan trọng đặc trưng và biểu đồ dự đoán so với thực tế trong `reports/`.
 
-## Cài đặt
+Tập dữ liệu hiện có 65.120 dòng thô của 20 thành phố, từ 2018-01-01 đến 2026-11-29. Sau xử lý còn 65.100 mẫu; 20 dòng cuối mỗi thành phố không có nhãn ngày kế tiếp nên bị bỏ. Nhiệt độ cao mục tiêu có trung bình 24,68°C, độ lệch chuẩn 8,34°C và khoảng quan sát từ −16,3°C đến 47,3°C.
 
-Mở PowerShell tại thư mục dự án rồi chạy:
+### Biểu đồ khám phá
+
+![Phân bố nhiệt độ cao và mức trung bình theo thành phố](reports/weather_data_overview.png)
+
+![Ma trận tương quan các biến số](reports/weather_feature_correlation.png)
+
+## 3. Tiền xử lý và ví dụ
+
+Tiền xử lý loại các dòng thiếu giá trị đầu vào hoặc nhãn, sắp xếp theo ngày, đổi `weather_code` thành biến phân loại và one-hot encode. Ngày trong năm được chuyển thành cặp sin/cos để tháng 12 và tháng 1 không bị xem là quá xa nhau. Các biến số không cần chuẩn hóa cho Random Forest.
+
+Ví dụ trên một mẫu lịch sử ở Hà Nội: đầu vào ngày 31/12/2024 có nhiệt độ cao/thấp 22,0/14,1°C, mưa 0 mm, mã WMO 3, gió tối đa 12,2 km/h và tọa độ 21,0285°N, 105,8542°E. Model dự đoán ngày 01/01/2025 đạt 22,9°C; giá trị lịch sử thực tế trong tập là 24,2°C. Đây là một ví dụ đơn lẻ, không thay cho chỉ số đánh giá toàn tập. Ứng dụng dùng dự báo ngày hiện tại từ Open-Meteo làm đầu vào thực tế cho bước này.
+
+## 4. Huấn luyện và đánh giá
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
+python prepare_weather_data.py
+python train_weather_model.py
 ```
 
-Nếu môi trường ảo đã được tạo và thư viện cũ đã cài, chỉ cần chạy lại `pip install -r requirements.txt` để cài thêm các thư viện mới.
+Tập được chia theo **ngày của nhãn dự đoán** để tránh rò rỉ qua ranh giới năm: train có `target_date` trước 2024, validation có `target_date` trong 2024 để chọn cấu hình, test có `target_date` từ năm 2025 trở đi. Script so sánh bốn cấu hình Random Forest trên validation rồi đánh giá cấu hình tốt nhất trên test chưa dùng khi tinh chỉnh.
 
-## Chuẩn bị dữ liệu
+Các mốc baseline là persistence (nhiệt độ cao ngày mai bằng nhiệt độ cao hôm nay) và dự đoán bằng trung bình tập train. Báo cáo gồm MAE, RMSE, R² và số mẫu test. Kết quả được ghi tại `reports/weather_model_metrics.json`.
 
-Tải và giải nén [Multi-class Weather Dataset trên Kaggle](https://www.kaggle.com/datasets/vijaygiitk/multiclass-weather-dataset). Bộ dữ liệu gốc được đặt trong `data/dataset/` theo thư mục lớp. Chương trình chấp nhận tên lớp viết thường hoặc hoa:
+Kết quả của lần chạy hiện tại:
 
-```text
-data/dataset/
-├── Cloudy/
-├── Foggy/
-├── Rainy/
-├── Shine/
-└── Sunrise/
-```
+| Chỉ số trên tập test (2025-01-01 đến 2026-11-29) | Kết quả |
+|---|---:|
+| Số mẫu | 13.980 |
+| Random Forest — MAE | 1,74 °C |
+| Baseline persistence — MAE | 1,90 °C |
+| Baseline trung bình — MAE | 6,80 °C |
+| Random Forest — RMSE | 2,45 °C |
+| Random Forest — R² | 0,918 |
 
-Có thể để thư mục con bên trong từng lớp. `alien_test` và `test.csv` không được dùng để huấn luyện.
+Trên tập validation năm 2024 (MAE 1,63°C), cấu hình tốt nhất là `n_estimators=200`, `min_samples_leaf=5`, `max_features=0.8`, `max_depth=22`. Test MAE thấp hơn baseline persistence khoảng 8,4% trong lần chạy này.
 
-## Làm sạch dữ liệu
+![Mức độ quan trọng của đặc trưng](reports/weather_feature_importance.png)
 
-```powershell
-python clean_data.py
-```
+![Dự đoán so với thực tế trên tập test](reports/weather_test_predictions.png)
 
-Script kiểm tra ảnh có mở được không, loại ảnh dưới 32 × 32 pixel và bỏ ảnh trùng chính xác. Nếu cùng một ảnh xuất hiện ở nhiều lớp, mọi bản sao đó được loại khỏi bản huấn luyện vì nhãn bị xung đột. Ảnh gốc không bị thay đổi: dữ liệu sạch được sao chép vào `data/cleaned_dataset/`; chi tiết các ảnh bị loại và số lượng trước/sau được ghi tại `reports/cleaning_report.json`. Script không thể tự xác định ảnh bị gắn nhãn sai hoặc ảnh gần giống; các trường hợp đó cần được xem bằng mắt.
+Mô hình cuối lưu tại `models/weather_high_model.joblib`. Các biểu đồ phân tích và đánh giá được lưu dưới `reports/`. Chạy lại bước tải dữ liệu để cập nhật tập dữ liệu; sau đó chạy huấn luyện để tạo lại model và báo cáo.
 
-## Huấn luyện, kiểm tra và lưu
+**Giới hạn đánh giá:** tập test kiểm tra các ngày mới hơn ở 20 thành phố đã có trong train; chỉ số này chưa chứng minh độ chính xác tại một thành phố hoàn toàn mới. Trong test, đầu vào lịch sử là dữ liệu ERA5; khi chạy app, đầu vào ngày hiện tại là dự báo từ Open-Meteo nên phân phối có thể khác. Vì vậy MAE test không phải cam kết sai số khi dùng trực tiếp và kết quả ML ở địa điểm mới chỉ nên xem là tham khảo.
 
-```powershell
-python train.py
-```
-
-Chương trình dùng bản sạch `data/cleaned_dataset`, tiền xử lý ảnh, tạo vector đặc trưng, chia dữ liệu phân tầng theo tỉ lệ gần 70% train, 15% validation, 15% test, rồi huấn luyện SVM. Báo cáo test gồm accuracy, macro precision, macro recall, macro F1, classification report và confusion matrix.
-
-Model được lưu tại `models/weather_svm.joblib`; chỉ số tại `reports/evaluation.json`. Hai hình dùng cho phần trực quan hóa và đánh giá được lưu tại `reports/class_distribution.png` và `reports/confusion_matrix.png`.
-
-## Tách bình minh và hoàng hôn (tùy chọn)
-
-Dataset gốc chỉ có một thư mục `Sunrise` và trộn ảnh bình minh/hoàng hôn; model không thể tự biết nhãn nào đúng. Nếu muốn dự đoán hai lớp riêng, chạy công cụ gán nhãn:
-
-```powershell
-streamlit run label_sunrise.py --server.port 8502
-```
-
-Trong trang mở ra, xem từng ảnh và chọn **Bình minh**, **Hoàng hôn** hoặc **Không chắc**. Lựa chọn được lưu tự động. Ảnh không chắc sẽ không dùng để huấn luyện. Khi đã xem hết, tạo bản dữ liệu mới rồi huấn luyện lại:
-
-```powershell
-python train.py --data data/weather_labeled
-```
-
-Bộ dữ liệu gốc và bản sạch ban đầu không bị thay đổi. Việc phân biệt chỉ đáng tin khi nhãn do người xem ảnh gán đúng; một số ảnh mặt trời sát chân trời có thể không thể kết luận chỉ từ ảnh.
-
-## Chạy ứng dụng minh họa
+## 5. Ứng dụng minh họa
 
 ```powershell
 streamlit run app.py
 ```
 
-Giao diện chỉ cần người dùng chọn một ảnh. Các bước tiền xử lý và trích xuất đặc trưng tự chạy phía sau, sau đó model đã lưu trả về lớp thời tiết và xác suất. Dừng ứng dụng bằng `Ctrl+C` trong cửa sổ PowerShell.
+Nhập tên thành phố, chọn kết quả phù hợp. Ứng dụng lấy dự báo khí tượng, nạp model đã lưu và hiển thị ước tính học máy cho nhiệt độ cao ngày mai cạnh dự báo Open-Meteo. Nếu chưa có model, chạy hai lệnh thu thập và huấn luyện ở trên. Model đã lưu được dùng trực tiếp khi inference, không huấn luyện lại mỗi lần mở trang.
 
-## Nội dung dự án
+## Cấu trúc chính
 
-| Tệp | Chức năng |
+| Tệp | Vai trò |
 |---|---|
-| `app.py` | Giao diện chọn ảnh và hiển thị kết quả |
-| `weather_model.py` | Tiền xử lý ảnh, HOG, histogram HSV và dự đoán |
-| `train.py` | Phân tích dữ liệu, huấn luyện, đánh giá, lưu model và hình |
-| `clean_data.py` | Kiểm tra ảnh và tạo bản dữ liệu sạch không đụng vào ảnh gốc |
-| `requirements.txt` | Thư viện cần cài |
+| `prepare_weather_data.py` | Thu thập và tạo bộ dữ liệu đa thành phố |
+| `train_weather_model.py` | EDA, tiền xử lý, baseline, tinh chỉnh, đánh giá và lưu model |
+| `weather_ml.py` | Nạp model đã huấn luyện và chuẩn bị đầu vào dự đoán |
+| `app.py` | Ứng dụng Streamlit và hiển thị dự báo |
+| `data/weather_forecast_daily.csv` | Dữ liệu lịch sử dùng cho huấn luyện |
+| `models/weather_high_model.joblib` | Random Forest pipeline đã huấn luyện |
+| `reports/` | Metrics, feature importance và biểu đồ |
 
-## Lưu ý
+## Lưu ý nguồn dữ liệu
 
-Dataset và model chưa được tải kèm dự án. Cần tải dữ liệu từ Kaggle và chạy `python train.py` trước lần đầu mở app. Chỉ số thực tế sẽ được tạo sau lần huấn luyện đó; model có thể phân loại sai ảnh khác nguồn hoặc khác kiểu ảnh trong dataset.
+Open-Meteo cung cấp dữ liệu và API cho mục đích phi thương mại/giáo dục theo giấy phép CC BY 4.0; cần ghi nguồn và kiểm tra [điều khoản sử dụng](https://open-meteo.com/en/terms) trước khi triển khai.

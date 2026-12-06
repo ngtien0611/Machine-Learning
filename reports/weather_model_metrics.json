@@ -1,0 +1,130 @@
+{
+  "model": "RandomForestRegressor",
+  "scikit_learn_version": "1.9.1",
+  "target": "Next-day maximum temperature (°C)",
+  "test": {
+    "start": "2025-01-01",
+    "end": "2026-11-30",
+    "samples": 13980,
+    "mae_c": 1.7436000049902698,
+    "rmse_c": 2.451796259125237,
+    "r2": 0.9180675784837861,
+    "persistence_mae_c": 1.9037124463519315,
+    "mean_baseline_mae_c": 6.803326760955176
+  },
+  "validation": {
+    "samples": 7320,
+    "best_mae_c": 1.6265641717908808
+  },
+  "splits": {
+    "train_samples": 43800,
+    "validation_samples": 7320,
+    "test_samples": 13980
+  },
+  "dataset": {
+    "source_rows": 65120,
+    "rows_after_preprocessing": 65100,
+    "cities": 20,
+    "date_start": "2018-01-01",
+    "date_end": "2026-11-29",
+    "target_date_start": "2018-01-02",
+    "target_date_end": "2026-11-30",
+    "missing_values_before_cleaning": {
+      "target_date": 20,
+      "target_temperature_2m_max": 20
+    },
+    "features": [
+      "temperature_2m_max",
+      "temperature_2m_min",
+      "precipitation_sum",
+      "wind_speed_10m_max",
+      "latitude",
+      "longitude",
+      "day_sin",
+      "day_cos",
+      "weather_code"
+    ],
+    "target": "target_temperature_2m_max",
+    "preprocessing": [
+      "parse dates and sort each daily series",
+      "remove rows with missing input or next-day target",
+      "encode WMO weather codes with OneHotEncoder(handle_unknown=ignore)",
+      "represent day-of-year with sine and cosine"
+    ],
+    "target_statistics": {
+      "mean_c": 24.67552688172043,
+      "std_c": 8.344537200256685,
+      "min_c": -16.3,
+      "max_c": 47.3
+    }
+  },
+  "best_hyperparameters": {
+    "n_estimators": 200,
+    "min_samples_leaf": 5,
+    "max_features": 0.8,
+    "max_depth": 22
+  },
+  "tuning_candidates": [
+    {
+      "n_estimators": 100,
+      "min_samples_leaf": 2,
+      "max_features": 1.0,
+      "max_depth": null,
+      "validation_mae_c": 1.6556041323286612
+    },
+    {
+      "n_estimators": 160,
+      "min_samples_leaf": 4,
+      "max_features": 0.85,
+      "max_depth": null,
+      "validation_mae_c": 1.6320195533911723
+    },
+    {
+      "n_estimators": 200,
+      "min_samples_leaf": 5,
+      "max_features": 0.8,
+      "max_depth": 22,
+      "validation_mae_c": 1.6265641717908808
+    },
+    {
+      "n_estimators": 160,
+      "min_samples_leaf": 2,
+      "max_features": 0.7,
+      "max_depth": 28,
+      "validation_mae_c": 1.6332690969704617
+    }
+  ],
+  "feature_columns": [
+    "temperature_2m_max",
+    "temperature_2m_min",
+    "precipitation_sum",
+    "wind_speed_10m_max",
+    "latitude",
+    "longitude",
+    "day_sin",
+    "day_cos",
+    "weather_code"
+  ],
+  "trained_cities": [
+    "Bangkok",
+    "Cape Town",
+    "Da Nang",
+    "Delhi",
+    "Dubai",
+    "Hanoi",
+    "Ho Chi Minh City",
+    "London",
+    "Los Angeles",
+    "Manila",
+    "Melbourne",
+    "Mexico City",
+    "Nairobi",
+    "New York",
+    "Paris",
+    "Sao Paulo",
+    "Singapore",
+    "Sydney",
+    "Tokyo",
+    "Toronto"
+  ]
+}

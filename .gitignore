@@ -7,6 +7,8 @@ data/weather_labeled/
 /archive.zip
 models/*.pt
 models/*.joblib
+!models/weather_high_model.joblib
 reports/*.json
+!reports/weather_model_metrics.json
 /reports/sunrise_review/
 .streamlit/secrets.toml
