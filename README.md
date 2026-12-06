@@ -11,6 +11,7 @@ Random Forest tạo nhiều cây quyết định trên các mẫu bootstrap và 
 ## 2. Dữ liệu và phân tích
 
 - `prepare_weather_data.py` tải dữ liệu ngày từ năm 2018 của 20 thành phố thuộc nhiều vùng khí hậu bằng [Open-Meteo Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api). Tệp dữ liệu được lưu tại `data/weather_forecast_daily.csv`.
+- `train_weather_model.py` làm sạch dữ liệu và lưu bộ dữ liệu dùng cho huấn luyện tại `data/clean_data.csv` mỗi lần chạy.
 - Biến đầu vào: nhiệt độ cao/thấp, lượng mưa, mã thời tiết WMO, tốc độ gió cao nhất, vĩ độ/kinh độ và ngày trong năm.
 - Mục tiêu: `target_temperature_2m_max` — nhiệt độ cao nhất ngày tiếp theo.
 - Dữ liệu là tái phân tích ERA5 dạng lưới, không phải phép đo trực tiếp tại từng trạm.
@@ -79,10 +80,11 @@ Nhập tên thành phố, chọn kết quả phù hợp. Ứng dụng lấy dự
 | Tệp | Vai trò |
 |---|---|
 | `prepare_weather_data.py` | Thu thập và tạo bộ dữ liệu đa thành phố |
-| `train_weather_model.py` | EDA, tiền xử lý, baseline, tinh chỉnh, đánh giá và lưu model |
+| `train_weather_model.py` | Làm sạch, lưu `data/clean_data.csv`, EDA, baseline, tinh chỉnh, đánh giá và lưu model |
 | `weather_ml.py` | Nạp model đã huấn luyện và chuẩn bị đầu vào dự đoán |
 | `app.py` | Ứng dụng Streamlit và hiển thị dự báo |
 | `data/weather_forecast_daily.csv` | Dữ liệu lịch sử dùng cho huấn luyện |
+| `data/clean_data.csv` | Dữ liệu đã lọc thiếu/vô hạn, chuẩn hóa kiểu mã thời tiết và thêm đặc trưng mùa |
 | `models/weather_high_model.joblib` | Random Forest pipeline đã huấn luyện |
 | `reports/` | Metrics, feature importance và biểu đồ |
 

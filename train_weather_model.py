@@ -23,6 +23,7 @@ from weather_ml import FEATURE_COLUMNS, NUMERIC_FEATURES, MODEL_PATH, METRICS_PA
 
 ROOT = Path(__file__).resolve().parent
 DATA_PATH = ROOT / "data" / "weather_forecast_daily.csv"
+CLEAN_DATA_PATH = ROOT / "data" / "clean_data.csv"
 REPORTS_DIR = ROOT / "reports"
 TARGET = "target_temperature_2m_max"
 
@@ -71,6 +72,8 @@ def prepare_data() -> tuple[pd.DataFrame, dict]:
     data["day_sin"] = np.sin(day_angle)
     data["day_cos"] = np.cos(day_angle)
     data = data.replace([np.inf, -np.inf], np.nan).dropna(subset=FEATURE_COLUMNS + [TARGET])
+    CLEAN_DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
+    data.to_csv(CLEAN_DATA_PATH, index=False, date_format="%Y-%m-%d")
     summary = {
         "source_rows": int(source_rows),
         "rows_after_preprocessing": int(len(data)),
@@ -89,6 +92,7 @@ def prepare_data() -> tuple[pd.DataFrame, dict]:
             "represent day-of-year with sine and cosine",
         ],
     }
+    print(f"Saved cleaned dataset: {CLEAN_DATA_PATH} ({len(data):,} rows)")
     return data, summary
 
 
