@@ -1,0 +1,221 @@
+file,label,SVM,KNN,Decision Tree,previous_rule,previous_rule_model
+cloudy/cloudy185.jpg,cloudy,sunrise,rainy,sunrise,rainy,KNN
+foggy/foggy143.jpg,foggy,foggy,foggy,foggy,foggy,Decision Tree
+foggy/foggy101.jpg,foggy,foggy,foggy,cloudy,foggy,KNN
+sunrise/sunrise270.jpg,sunrise,sunrise,sunrise,cloudy,cloudy,Decision Tree
+sunrise/sunrise64.jpg,sunrise,sunrise,sunrise,cloudy,cloudy,Decision Tree
+shine/shine176.jpg,shine,shine,shine,shine,shine,Decision Tree
+rainy/rain15.jpg,rainy,rainy,rainy,foggy,rainy,KNN
+cloudy/cloudy236.jpg,cloudy,cloudy,rainy,sunrise,rainy,KNN
+cloudy/cloudy76.jpg,cloudy,cloudy,cloudy,sunrise,sunrise,Decision Tree
+cloudy/cloudy297.jpg,cloudy,cloudy,cloudy,sunrise,sunrise,Decision Tree
+foggy/foggy142.jpg,foggy,foggy,foggy,foggy,foggy,Decision Tree
+rainy/rain238.jpg,rainy,rainy,rainy,foggy,rainy,KNN
+foggy/foggy48.jpg,foggy,foggy,foggy,foggy,foggy,KNN
+sunrise/sunrise279.jpg,sunrise,sunrise,foggy,sunrise,sunrise,Decision Tree
+sunrise/sunrise229.jpg,sunrise,sunrise,rainy,sunrise,sunrise,Decision Tree
+shine/shine73.jpg,shine,foggy,rainy,cloudy,rainy,KNN
+sunrise/sunrise261.jpg,sunrise,sunrise,rainy,shine,shine,Decision Tree
+sunrise/sunrise205.jpg,sunrise,sunrise,sunrise,cloudy,cloudy,Decision Tree
+sunrise/sunrise66.jpg,sunrise,sunrise,sunrise,sunrise,sunrise,Decision Tree
+foggy/foggy259.jpg,foggy,foggy,rainy,cloudy,cloudy,Decision Tree
+foggy/foggy14.jpg,foggy,sunrise,shine,shine,shine,Decision Tree
+sunrise/sunrise53.jpg,sunrise,sunrise,sunrise,foggy,foggy,Decision Tree
+rainy/rain251.jpg,rainy,rainy,rainy,sunrise,rainy,KNN
+foggy/foggy224.jpg,foggy,foggy,foggy,sunrise,foggy,KNN
+foggy/foggy218.jpg,foggy,foggy,foggy,foggy,foggy,KNN
+foggy/foggy49.jpg,foggy,foggy,rainy,sunrise,rainy,KNN
+cloudy/cloudy193.jpg,cloudy,sunrise,sunrise,shine,shine,Decision Tree
+rainy/rain115.jpg,rainy,rainy,rainy,foggy,rainy,KNN
+shine/shine80.jpg,shine,cloudy,rainy,foggy,rainy,KNN
+cloudy/cloudy195.jpg,cloudy,cloudy,rainy,cloudy,rainy,KNN
+rainy/rain137.jpg,rainy,rainy,rainy,rainy,rainy,KNN
+cloudy/cloudy110.jpg,cloudy,foggy,rainy,foggy,rainy,KNN
+cloudy/cloudy22.jpg,cloudy,sunrise,sunrise,foggy,foggy,Decision Tree
+sunrise/sunrise52.jpg,sunrise,sunrise,shine,shine,sunrise,SVM
+foggy/foggy11.jpg,foggy,sunrise,sunrise,sunrise,sunrise,Decision Tree
+sunrise/sunrise49.jpg,sunrise,sunrise,sunrise,rainy,rainy,Decision Tree
+rainy/rain247.jpg,rainy,rainy,rainy,rainy,rainy,KNN
+sunrise/sunrise58.jpg,sunrise,sunrise,sunrise,shine,sunrise,KNN
+rainy/rain106.jpg,rainy,rainy,rainy,rainy,rainy,KNN
+foggy/foggy242.jpg,foggy,foggy,rainy,foggy,rainy,KNN
+rainy/rain222.jpeg,rainy,rainy,rainy,rainy,rainy,KNN
+cloudy/cloudy280.jpg,cloudy,cloudy,rainy,cloudy,cloudy,Decision Tree
+cloudy/cloudy101.jpg,cloudy,cloudy,rainy,cloudy,cloudy,Decision Tree
+sunrise/sunrise156.jpg,sunrise,sunrise,sunrise,sunrise,sunrise,Decision Tree
+cloudy/cloudy67.jpg,cloudy,sunrise,sunrise,sunrise,sunrise,KNN
+sunrise/sunrise90.jpg,sunrise,sunrise,sunrise,sunrise,sunrise,Decision Tree
+cloudy/cloudy238.jpg,cloudy,cloudy,shine,sunrise,sunrise,Decision Tree
+cloudy/cloudy12.jpg,cloudy,cloudy,rainy,shine,shine,Decision Tree
+rainy/rain104.jpg,rainy,rainy,rainy,shine,rainy,KNN
+foggy/foggy240.jpg,foggy,foggy,rainy,foggy,rainy,KNN
+shine/shine48.jpg,shine,shine,rainy,foggy,foggy,Decision Tree
+sunrise/sunrise301.jpg,sunrise,sunrise,sunrise,sunrise,sunrise,Decision Tree
+rainy/rain131.jpg,rainy,rainy,rainy,cloudy,rainy,KNN
+shine/shine58.jpg,shine,shine,shine,foggy,foggy,Decision Tree
+cloudy/cloudy149.jpg,cloudy,cloudy,rainy,cloudy,cloudy,Decision Tree
+foggy/foggy275.jpg,foggy,foggy,rainy,shine,shine,Decision Tree
+cloudy/cloudy164.jpg,cloudy,sunrise,sunrise,shine,shine,Decision Tree
+shine/shine100.jpg,shine,sunrise,sunrise,shine,shine,Decision Tree
+sunrise/sunrise25.jpg,sunrise,sunrise,sunrise,cloudy,cloudy,Decision Tree
+rainy/rain159.jpg,rainy,rainy,rainy,sunrise,rainy,KNN
+rainy/rain199.jpg,rainy,rainy,rainy,shine,rainy,KNN
+shine/shine222.jpg,shine,cloudy,rainy,shine,rainy,KNN
+cloudy/cloudy182.jpg,cloudy,cloudy,rainy,cloudy,rainy,KNN
+sunrise/sunrise222.jpg,sunrise,sunrise,sunrise,cloudy,cloudy,Decision Tree
+sunrise/sunrise38.jpg,sunrise,cloudy,rainy,sunrise,sunrise,Decision Tree
+rainy/rain66.jpg,rainy,rainy,rainy,rainy,rainy,KNN
+cloudy/cloudy218.jpg,cloudy,cloudy,rainy,cloudy,cloudy,Decision Tree
+sunrise/sunrise2.jpg,sunrise,shine,rainy,cloudy,rainy,KNN
+sunrise/sunrise50.jpg,sunrise,sunrise,sunrise,sunrise,sunrise,Decision Tree
+shine/shine99.jpg,shine,shine,rainy,shine,shine,Decision Tree
+sunrise/sunrise258.jpg,sunrise,sunrise,sunrise,sunrise,sunrise,Decision Tree
+foggy/foggy73.jpg,foggy,foggy,rainy,rainy,rainy,KNN
+rainy/rain258.jpg,rainy,rainy,rainy,cloudy,rainy,KNN
+sunrise/sunrise234.jpg,sunrise,sunrise,sunrise,shine,shine,Decision Tree
+sunrise/sunrise240.jpg,sunrise,sunrise,sunrise,sunrise,sunrise,Decision Tree
+shine/shine136.jpg,shine,cloudy,rainy,rainy,rainy,KNN
+sunrise/sunrise61.jpg,sunrise,sunrise,sunrise,sunrise,sunrise,Decision Tree
+sunrise/sunrise242.jpg,sunrise,sunrise,rainy,cloudy,cloudy,Decision Tree
+cloudy/cloudy47.jpg,cloudy,cloudy,rainy,shine,shine,Decision Tree
+sunrise/sunrise70.jpg,sunrise,sunrise,sunrise,rainy,sunrise,KNN
+foggy/foggy22.jpg,foggy,foggy,rainy,foggy,foggy,Decision Tree
+rainy/rain252.jpg,rainy,foggy,rainy,foggy,rainy,KNN
+sunrise/sunrise89.jpeg,sunrise,sunrise,sunrise,foggy,foggy,Decision Tree
+rainy/rain125.jpg,rainy,rainy,rainy,cloudy,rainy,KNN
+rainy/rain134.jpg,rainy,rainy,rainy,foggy,rainy,KNN
+foggy/foggy300.jpg,foggy,foggy,sunrise,foggy,foggy,Decision Tree
+shine/shine140.jpg,shine,foggy,rainy,sunrise,rainy,KNN
+rainy/rain155.jpg,rainy,rainy,rainy,rainy,rainy,KNN
+shine/shine41.jpg,shine,shine,shine,foggy,shine,SVM
+shine/shine89.jpg,shine,sunrise,sunrise,foggy,sunrise,KNN
+shine/shine132.jpg,shine,cloudy,rainy,shine,rainy,KNN
+rainy/rain182.jpg,rainy,rainy,rainy,rainy,rainy,KNN
+rainy/rain82.jpg,rainy,rainy,rainy,rainy,rainy,KNN
+foggy/foggy120.jpg,foggy,foggy,foggy,foggy,foggy,KNN
+cloudy/cloudy79.jpg,cloudy,cloudy,rainy,shine,shine,Decision Tree
+rainy/rain52.jpg,rainy,rainy,rainy,foggy,rainy,KNN
+foggy/foggy121.jpg,foggy,foggy,rainy,foggy,rainy,KNN
+foggy/foggy36.jpg,foggy,rainy,rainy,sunrise,rainy,KNN
+sunrise/sunrise193.jpg,sunrise,sunrise,sunrise,sunrise,sunrise,Decision Tree
+sunrise/sunrise124.jpg,sunrise,sunrise,sunrise,sunrise,sunrise,Decision Tree
+sunrise/sunrise119.jpg,sunrise,sunrise,sunrise,rainy,rainy,Decision Tree
+foggy/foggy185.jpg,foggy,sunrise,sunrise,foggy,foggy,Decision Tree
+shine/shine49.jpg,shine,shine,rainy,shine,shine,Decision Tree
+shine/shine233.jpg,shine,shine,rainy,shine,rainy,KNN
+cloudy/cloudy106.jpg,cloudy,cloudy,rainy,rainy,cloudy,SVM
+foggy/foggy248.jpg,foggy,foggy,rainy,cloudy,cloudy,Decision Tree
+shine/shine68.jpg,shine,shine,rainy,shine,rainy,KNN
+rainy/rain93.jpg,rainy,rainy,rainy,rainy,rainy,KNN
+sunrise/sunrise349.jpg,sunrise,sunrise,shine,foggy,foggy,Decision Tree
+rainy/rain51.jpg,rainy,rainy,rainy,shine,shine,Decision Tree
+rainy/rain227.jpeg,rainy,rainy,rainy,foggy,foggy,Decision Tree
+rainy/rain219.jpeg,rainy,rainy,rainy,rainy,rainy,KNN
+sunrise/sunrise22.jpg,sunrise,sunrise,sunrise,shine,sunrise,KNN
+foggy/foggy131.jpg,foggy,foggy,foggy,foggy,foggy,Decision Tree
+shine/shine121.jpg,shine,foggy,rainy,foggy,rainy,KNN
+sunrise/sunrise115.jpg,sunrise,sunrise,sunrise,sunrise,sunrise,Decision Tree
+rainy/rain102.jpg,rainy,rainy,rainy,rainy,rainy,KNN
+sunrise/sunrise114.jpg,sunrise,shine,shine,sunrise,sunrise,Decision Tree
+cloudy/cloudy246.jpg,cloudy,cloudy,rainy,cloudy,cloudy,Decision Tree
+foggy/foggy3.jpeg,foggy,sunrise,sunrise,cloudy,cloudy,Decision Tree
+sunrise/sunrise254.jpg,sunrise,foggy,sunrise,foggy,sunrise,KNN
+sunrise/sunrise192.jpg,sunrise,sunrise,sunrise,sunrise,sunrise,Decision Tree
+cloudy/cloudy248.jpg,cloudy,cloudy,rainy,shine,rainy,KNN
+cloudy/cloudy292.jpg,cloudy,cloudy,rainy,shine,rainy,KNN
+rainy/rain275.jpg,rainy,rainy,rainy,shine,rainy,KNN
+rainy/rain231.jpeg,rainy,rainy,rainy,sunrise,rainy,KNN
+sunrise/sunrise262.jpg,sunrise,sunrise,sunrise,foggy,sunrise,SVM
+foggy/foggy118.jpg,foggy,sunrise,rainy,sunrise,rainy,KNN
+cloudy/cloudy59.jpg,cloudy,cloudy,rainy,rainy,rainy,KNN
+foggy/foggy260.jpg,foggy,foggy,rainy,cloudy,rainy,KNN
+sunrise/sunrise78.jpg,sunrise,sunrise,sunrise,foggy,foggy,Decision Tree
+rainy/rain253.jpg,rainy,rainy,rainy,rainy,rainy,Decision Tree
+foggy/foggy239.jpg,foggy,foggy,rainy,foggy,foggy,Decision Tree
+shine/shine188.jpg,shine,shine,rainy,foggy,foggy,Decision Tree
+foggy/foggy13.jpg,foggy,foggy,foggy,foggy,foggy,Decision Tree
+foggy/foggy85.jpg,foggy,foggy,rainy,foggy,rainy,KNN
+cloudy/cloudy134.jpg,cloudy,cloudy,rainy,shine,shine,Decision Tree
+sunrise/sunrise213.jpg,sunrise,sunrise,sunrise,sunrise,sunrise,Decision Tree
+sunrise/sunrise200.jpg,sunrise,sunrise,sunrise,sunrise,sunrise,KNN
+shine/shine151.jpg,shine,rainy,rainy,sunrise,rainy,KNN
+rainy/rain218.jpeg,rainy,sunrise,rainy,rainy,rainy,Decision Tree
+cloudy/cloudy117.jpg,cloudy,rainy,rainy,rainy,rainy,KNN
+foggy/foggy42.jpg,foggy,rainy,rainy,foggy,rainy,KNN
+rainy/rain147.jpg,rainy,rainy,rainy,rainy,rainy,KNN
+rainy/rain33.jpg,rainy,rainy,rainy,rainy,rainy,KNN
+rainy/rain39.jpg,rainy,rainy,rainy,rainy,rainy,KNN
+rainy/rain23.jpg,rainy,rainy,rainy,rainy,rainy,KNN
+cloudy/cloudy77.jpg,cloudy,shine,rainy,shine,shine,Decision Tree
+foggy/foggy35.jpg,foggy,foggy,rainy,shine,shine,Decision Tree
+foggy/foggy144.jpg,foggy,foggy,rainy,foggy,rainy,KNN
+foggy/foggy258.jpg,foggy,foggy,foggy,foggy,foggy,Decision Tree
+cloudy/cloudy255.jpg,cloudy,cloudy,rainy,foggy,rainy,KNN
+foggy/foggy177.jpg,foggy,shine,rainy,foggy,foggy,Decision Tree
+cloudy/cloudy245.jpg,cloudy,cloudy,rainy,cloudy,cloudy,Decision Tree
+sunrise/sunrise83.jpg,sunrise,sunrise,sunrise,sunrise,sunrise,Decision Tree
+foggy/foggy207.jpeg,foggy,foggy,rainy,shine,rainy,KNN
+sunrise/sunrise235.jpg,sunrise,sunrise,sunrise,sunrise,sunrise,KNN
+cloudy/cloudy66.jpg,cloudy,cloudy,rainy,sunrise,sunrise,Decision Tree
+rainy/rain9.jpg,rainy,rainy,rainy,rainy,rainy,KNN
+cloudy/cloudy286.jpg,cloudy,shine,rainy,cloudy,rainy,KNN
+rainy/rain94.jpg,rainy,rainy,rainy,rainy,rainy,KNN
+cloudy/cloudy18.jpg,cloudy,cloudy,rainy,shine,rainy,KNN
+foggy/foggy15.jpg,foggy,foggy,foggy,sunrise,sunrise,Decision Tree
+cloudy/cloudy220.jpg,cloudy,cloudy,rainy,cloudy,rainy,KNN
+shine/shine156.jpg,shine,rainy,rainy,rainy,rainy,KNN
+sunrise/sunrise326.jpg,sunrise,shine,rainy,sunrise,rainy,KNN
+rainy/rain163.jpg,rainy,rainy,rainy,shine,rainy,KNN
+foggy/foggy272.jpg,foggy,foggy,rainy,shine,rainy,KNN
+shine/shine87.jpg,shine,cloudy,sunrise,shine,shine,Decision Tree
+cloudy/cloudy87.jpg,cloudy,cloudy,rainy,shine,rainy,KNN
+foggy/foggy94.jpg,foggy,foggy,foggy,foggy,foggy,Decision Tree
+shine/shine76.jpg,shine,sunrise,sunrise,cloudy,sunrise,SVM
+shine/shine199.jpg,shine,shine,rainy,foggy,rainy,KNN
+shine/shine129.jpg,shine,shine,rainy,sunrise,rainy,KNN
+shine/shine117.jpg,shine,foggy,rainy,rainy,rainy,KNN
+shine/shine201.jpg,shine,rainy,rainy,cloudy,rainy,KNN
+cloudy/cloudy180.jpg,cloudy,rainy,rainy,rainy,rainy,KNN
+rainy/rain34.jpg,rainy,rainy,rainy,rainy,rainy,KNN
+cloudy/cloudy85.jpg,cloudy,cloudy,rainy,cloudy,rainy,KNN
+sunrise/sunrise201.jpg,sunrise,foggy,rainy,foggy,foggy,Decision Tree
+foggy/foggy133.jpg,foggy,foggy,foggy,foggy,foggy,Decision Tree
+shine/shine104.jpg,shine,sunrise,rainy,cloudy,rainy,KNN
+rainy/rain169.jpg,rainy,rainy,rainy,shine,rainy,KNN
+sunrise/sunrise219.jpg,sunrise,foggy,rainy,foggy,rainy,KNN
+rainy/rain164.jpg,rainy,rainy,rainy,shine,rainy,KNN
+rainy/rain22.jpeg,rainy,foggy,rainy,rainy,rainy,Decision Tree
+cloudy/cloudy258.jpg,cloudy,sunrise,sunrise,sunrise,sunrise,Decision Tree
+sunrise/sunrise214.jpg,sunrise,sunrise,sunrise,sunrise,sunrise,Decision Tree
+shine/shine207.jpg,shine,shine,rainy,rainy,rainy,KNN
+shine/shine95.jpg,shine,sunrise,sunrise,shine,shine,Decision Tree
+rainy/rain89.jpg,rainy,rainy,rainy,rainy,rainy,KNN
+cloudy/cloudy142.jpg,cloudy,cloudy,rainy,rainy,rainy,KNN
+foggy/foggy103.jpg,foggy,foggy,foggy,foggy,foggy,KNN
+cloudy/cloudy230.jpg,cloudy,cloudy,rainy,rainy,rainy,KNN
+sunrise/sunrise6.jpg,sunrise,foggy,rainy,rainy,rainy,KNN
+shine/shine43.jpg,shine,sunrise,rainy,foggy,foggy,Decision Tree
+cloudy/cloudy294.jpg,cloudy,cloudy,shine,shine,shine,Decision Tree
+sunrise/sunrise282.jpg,sunrise,cloudy,rainy,sunrise,rainy,KNN
+foggy/foggy96.jpg,foggy,foggy,rainy,shine,rainy,KNN
+rainy/rain175.jpg,rainy,rainy,rainy,rainy,rainy,KNN
+cloudy/cloudy52.jpg,cloudy,sunrise,rainy,sunrise,sunrise,Decision Tree
+shine/shine71.jpg,shine,cloudy,rainy,rainy,rainy,KNN
+shine/shine195.jpg,shine,shine,rainy,shine,shine,Decision Tree
+cloudy/cloudy234.jpg,cloudy,sunrise,rainy,rainy,rainy,KNN
+foggy/foggy261.jpg,foggy,sunrise,sunrise,foggy,foggy,Decision Tree
+sunrise/sunrise143.jpg,sunrise,cloudy,rainy,cloudy,cloudy,Decision Tree
+shine/shine133.jpg,shine,shine,foggy,sunrise,sunrise,Decision Tree
+sunrise/sunrise180.jpg,sunrise,sunrise,rainy,foggy,rainy,KNN
+cloudy/cloudy196.jpg,cloudy,cloudy,cloudy,cloudy,cloudy,Decision Tree
+shine/shine123.jpg,shine,shine,rainy,rainy,rainy,KNN
+shine/shine85.jpg,shine,shine,rainy,shine,rainy,KNN
+sunrise/sunrise59.jpg,sunrise,sunrise,sunrise,sunrise,sunrise,Decision Tree
+rainy/rain290.jpg,rainy,rainy,rainy,rainy,rainy,KNN
+foggy/foggy159.jpg,foggy,cloudy,rainy,sunrise,rainy,KNN
+shine/shine111.jpg,shine,foggy,rainy,cloudy,rainy,KNN
+foggy/foggy152.jpg,foggy,foggy,foggy,foggy,foggy,KNN
+foggy/foggy6.jpg,foggy,foggy,rainy,sunrise,rainy,KNN
+sunrise/sunrise195.jpg,sunrise,sunrise,sunrise,sunrise,sunrise,Decision Tree
+shine/shine149.jpg,shine,shine,rainy,cloudy,rainy,KNN
+sunrise/sunrise237.jpg,sunrise,sunrise,sunrise,foggy,foggy,Decision Tree

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from html import escape
+import hashlib
 import time
 from datetime import datetime
 from pathlib import Path
@@ -25,12 +26,6 @@ OUTPUTS_DIR = ROOT_DIR / "outputs"
 BUNDLE_PATH = MODELS_DIR / "inference_bundle.joblib"
 HISTORY_PATH = OUTPUTS_DIR / "recognition_history.csv"
 HISTORY_COLUMNS = ["Thời gian", "Tệp ảnh", "Nhãn dự đoán", "Độ tin cậy", "Mô hình", "Phiên bản"]
-MODEL_FILES = {
-    "SVM": "svm_model.joblib",
-    "KNN": "knn_model.joblib",
-    "Decision Tree": "dt_model.joblib",
-}
-
 st.set_page_config(
     page_title="WeatherVision ML | Phân loại thời tiết",
     page_icon="🌤️",
@@ -88,14 +83,6 @@ st.markdown(
     .prob-track { width:100%; height:10px; border-radius:999px; background:#E8F3FC; overflow:hidden; }
     .prob-fill { height:100%; border-radius:999px; background:linear-gradient(90deg,#2B8CBE,#0F4C81); }
     .prob-fill-muted { height:100%; border-radius:999px; background:#9CC9E8; }
-    .model-result-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:.75rem; margin:.8rem 0 1rem; }
-    .model-result-card { background:#fff; border:1px solid var(--line); border-top:4px solid #9CC9E8; border-radius:15px; padding:1rem; box-shadow:var(--shadow-sm); }
-    .model-result-card.winner { border:2px solid #16805D; border-top:5px solid #16805D; background:linear-gradient(180deg,#F0FFF8,#fff 65%); box-shadow:0 8px 22px rgba(22,128,93,.13); }
-    .model-result-name { color:var(--blue-900); font-weight:700; font-size:.82rem; }
-    .model-result-label { color:var(--blue-950); font-family:'Plus Jakarta Sans',sans-serif; font-size:1.1rem; font-weight:800; margin:.55rem 0 .2rem; }
-    .model-result-confidence { color:#1668B2; font-family:'Plus Jakarta Sans',sans-serif; font-size:1.65rem; font-weight:800; }
-    .model-result-card.winner .model-result-confidence { color:#13744F; }
-    .winner-tag { display:inline-block; color:#126846; background:#DDF8EB; border-radius:999px; padding:.2rem .55rem; font-size:.7rem; font-weight:800; margin-top:.4rem; }
     [data-testid="stFileUploader"] { background:#F8FBFF; border:1.5px dashed #9AC4E8; border-radius:14px; padding:.4rem; }
     div.stButton>button { border-radius:10px; font-weight:600; }
     </style>
@@ -111,34 +98,16 @@ def _bundle_signature() -> tuple[int, int]:
     return stat.st_mtime_ns, stat.st_size
 
 
-def _models_signature() -> tuple[tuple[str, int, int], ...]:
-    signature = []
-    for name, filename in MODEL_FILES.items():
-        path = MODELS_DIR / filename
-        if path.exists():
-            stat = path.stat()
-            signature.append((name, stat.st_mtime_ns, stat.st_size))
-    return tuple(signature)
-
-
 @st.cache_resource(show_spinner="Đang nạp mô hình thời tiết...")
 def load_bundle(signature: tuple[int, int]) -> dict:
     """Một bundle đảm bảo model, scaler, nhãn và metadata thuộc cùng phiên bản."""
     del signature
     if not BUNDLE_PATH.exists():
         raise FileNotFoundError("Chưa có models/inference_bundle.joblib. Hãy chạy `python train.py`.")
-    return joblib.load(BUNDLE_PATH)
-
-
-@st.cache_resource(show_spinner="Đang nạp các mô hình đã huấn luyện...")
-def load_saved_models(signature: tuple[tuple[str, int, int], ...]) -> dict:
-    """Fallback cho bundle cũ; cache theo phiên bản của ba artifact model."""
-    del signature
-    return {
-        name: joblib.load(MODELS_DIR / filename)
-        for name, filename in MODEL_FILES.items()
-        if (MODELS_DIR / filename).exists()
-    }
+    bundle = joblib.load(BUNDLE_PATH)
+    if bundle["model_info"]["model_name"] != "SVM":
+        raise ValueError("Gói suy luận cần chứa SVM. Hãy chạy lại train.py.")
+    return bundle
 
 
 def render_hero(badge: str, title: str, subtitle: str) -> None:
@@ -179,43 +148,24 @@ def save_history(row: dict) -> None:
     history.to_csv(HISTORY_PATH, index=False, encoding="utf-8-sig")
 
 
-def pil_to_bgr(image: Image.Image) -> np.ndarray:
-    return cv2.cvtColor(np.asarray(image.convert("RGB")), cv2.COLOR_RGB2BGR)
-
-
 def label_vi(name: str) -> str:
     return CLASS_METADATA.get(name, {}).get("vi", name)
 
 
-def run_predictions(
-    image_bgr: np.ndarray,
-    bundle: dict,
-    config: HOGConfig,
-    models: dict,
-) -> tuple[list[dict], float]:
-    """Trích xuất HOG một lần rồi dự đoán bằng từng model được chọn."""
+def predict_weather(image_bgr: np.ndarray, bundle: dict, config: HOGConfig) -> tuple[dict, float]:
+    """Dùng cùng nhãn predict() như đánh giá test, lấy xác suất của chính nhãn đó."""
     started = time.perf_counter()
     features = extract_hog_features(image_bgr, config).reshape(1, -1)
     features = bundle["scaler"].transform(features)
-    results = []
-    for model_name, model in models.items():
-        model_started = time.perf_counter()
-        values = model.predict_proba(features)[0]
-        model_classes = [str(label) for label in model.classes_]
-        probability_map = {name: float(values[index]) for index, name in enumerate(model_classes)}
-        rows = [
-            {"class": name, "label": label_vi(name), "probability": probability_map.get(name, 0.0)}
-            for name in bundle["class_names"]
-        ]
-        rows.sort(key=lambda item: item["probability"], reverse=True)
-        results.append({
-            "model": model_name,
-            "predicted": rows[0]["class"],
-            "rows": rows,
-            "confidence": rows[0]["probability"],
-            "predict_ms": (time.perf_counter() - model_started) * 1000,
-        })
-    return results, (time.perf_counter() - started) * 1000
+    svm = bundle["model"]
+    predicted = str(svm.predict(features)[0])
+    probabilities = dict(zip(svm.classes_, svm.predict_proba(features)[0]))
+    rows = [{"class": label, "label": label_vi(label), "probability": float(probabilities[label])}
+            for label in bundle["class_names"]]
+    rows.sort(key=lambda row: row["probability"], reverse=True)
+    return {"predicted": predicted, "rows": rows, "confidence": float(probabilities[predicted])}, (
+        time.perf_counter() - started
+    ) * 1000
 
 
 def format_sample(path: Path) -> str:
@@ -226,21 +176,16 @@ def format_sample(path: Path) -> str:
 def page_recognition(bundle: dict) -> None:
     info = bundle["model_info"]
     config = HOGConfig.from_dict(info.get("hog_config"))
-    trained_models = bundle.get("models")
-    if not trained_models:
-        # Tương thích bundle đã được sinh trước khi bổ sung bộ chọn thuật toán.
-        trained_models = load_saved_models(_models_signature())
-        if not trained_models:
-            trained_models = {info["model_name"]: bundle["model"]}
     render_hero(
         "Supervised Learning · Computer Vision",
         "Dự đoán & Phân loại thời tiết từ hình ảnh",
-        "Tải lên ảnh cảnh quan hoặc chọn ảnh mẫu để so sánh dự đoán từ SVM, KNN và Decision Tree.",
+        "Tải lên ảnh cảnh quan hoặc chọn ảnh mẫu để phân loại bằng SVM.",
     )
 
     left, right = st.columns([1.0, 1.3], gap="large")
     selected_image = None
     selected_filename = ""
+    image_bytes = None
     ground_truth = None
     with left:
         with st.container(border=True):
@@ -252,6 +197,7 @@ def page_recognition(bundle: dict) -> None:
                     try:
                         selected_image = Image.open(uploaded).convert("RGB")
                         selected_filename = uploaded.name
+                        image_bytes = uploaded.getvalue()
                     except Exception as exc:
                         st.error(f"Không đọc được ảnh: {exc}")
             else:
@@ -264,6 +210,7 @@ def page_recognition(bundle: dict) -> None:
                     chosen = sample_map[st.selectbox("Thư viện ảnh mẫu", list(sample_map))]
                     selected_image = Image.open(chosen).convert("RGB")
                     selected_filename = chosen.name
+                    image_bytes = chosen.read_bytes()
                     label = chosen.stem.split("_")[0].lower()
                     ground_truth = f"{label_vi(label)} ({label})" if label in CLASS_METADATA else None
 
@@ -285,14 +232,18 @@ def page_recognition(bundle: dict) -> None:
                 st.markdown("### Chưa có ảnh đầu vào")
                 st.write("Chọn ảnh ở khung bên trái để xem kết quả dự đoán, đặc trưng HOG và xác suất từng lớp.")
         else:
-            image_bgr = pil_to_bgr(selected_image)
+            image_key = hashlib.sha256(image_bytes).hexdigest()
+            image_bgr = cv2.imdecode(np.frombuffer(image_bytes, dtype=np.uint8), cv2.IMREAD_COLOR)
+            if image_bgr is None:
+                st.error("OpenCV không đọc được ảnh này. Hãy thử một ảnh JPG hoặc PNG khác.")
+                return
             if predict_clicked:
                 try:
-                    model_results, elapsed_ms = run_predictions(image_bgr, bundle, config, trained_models)
-                    winner = max(model_results, key=lambda item: item["confidence"])
-                    st.session_state["weather_auto_result"] = {
+                    prediction, elapsed_ms = predict_weather(image_bgr, bundle, config)
+                    st.session_state["weather_svm_result"] = {
                         "filename": selected_filename,
-                        "winner": winner,
+                        "prediction": prediction,
+                        "image_key": image_key,
                         "elapsed_ms": elapsed_ms,
                         "version": info["version"],
                     }
@@ -300,29 +251,30 @@ def page_recognition(bundle: dict) -> None:
                     save_history({
                         "Thời gian": timestamp,
                         "Tệp ảnh": selected_filename,
-                        "Nhãn dự đoán": f"{label_vi(winner['predicted'])} ({winner['predicted']})",
-                        "Độ tin cậy": round(winner["confidence"] * 100, 2),
-                        "Mô hình": winner["model"],
+                        "Nhãn dự đoán": f"{label_vi(prediction['predicted'])} ({prediction['predicted']})",
+                        "Độ tin cậy": round(prediction["confidence"] * 100, 2),
+                        "Mô hình": "SVM",
                         "Phiên bản": info["version"],
                     })
                 except Exception as exc:
                     st.error(f"Không thể dự đoán ảnh này: {exc}")
 
-            result = st.session_state.get("weather_auto_result")
-            if result and result["filename"] == selected_filename:
-                winner = result["winner"]
-                predicted = winner["predicted"]
+            result = st.session_state.get("weather_svm_result")
+            if (result and result["filename"] == selected_filename and result["image_key"] == image_key
+                    and result["version"] == info["version"]):
+                prediction = result["prediction"]
+                predicted = prediction["predicted"]
                 meta = CLASS_METADATA.get(predicted, {})
                 st.markdown(
-                    f'<div class="pred-hero"><div class="pred-hero-eyebrow">Model được tự động chọn · {escape(winner["model"])}</div>'
+                    f'<div class="pred-hero"><div class="pred-hero-eyebrow">Mô hình phân loại · SVM</div>'
                     f'<div class="pred-hero-main"><div class="pred-hero-label">{escape(label_vi(predicted))} ({escape(predicted)})</div>'
-                    f'<div class="pred-hero-conf">{winner["confidence"]*100:.2f}%</div></div>'
+                    f'<div class="pred-hero-conf">{prediction["confidence"]*100:.2f}%</div></div>'
                     f'<div style="color:#E5F3FF;line-height:1.5">{escape(meta.get("description", ""))}</div>'
                     f'<div class="pred-hero-meta"><span>Thời gian phân tích: <b>{result["elapsed_ms"]:.2f} ms</b></span>'
                     f'<span>Phiên bản: <b>{escape(result["version"])}</b></span></div></div>',
                     unsafe_allow_html=True,
                 )
-                st.caption("Hệ thống chạy các model nội bộ và tự chọn kết quả có độ tin cậy cao nhất.")
+                st.caption("Nhãn lấy từ SVM.predict(). Phần trăm là xác suất ước lượng cho chính nhãn đó.")
                 original_col, hog_col = st.columns(2)
                 gray_image, hog_image = extract_hog_visualization(image_bgr, config)
                 with original_col:
@@ -330,8 +282,8 @@ def page_recognition(bundle: dict) -> None:
                 with hog_col:
                     st.image(hog_image, caption="Trực quan HOG", clamp=True, use_container_width=True)
                 with st.container(border=True):
-                    st.subheader(f"Xác suất theo lớp · {winner['model']}")
-                    render_probabilities(winner["rows"], predicted)
+                    st.subheader("Xác suất theo lớp · SVM")
+                    render_probabilities(prediction["rows"], predicted)
             else:
                 st.caption("Nhấn **Nhận diện thời tiết** để chạy mô hình trên ảnh đã chọn.")
 
@@ -340,7 +292,7 @@ def page_overview(bundle: dict) -> None:
     info = bundle["model_info"]
     config = HOGConfig.from_dict(info.get("hog_config"))
     st.markdown(
-        '<div class="hero-banner"><div class="hero-pill">▧ &nbsp; SKYCAST VISION &nbsp; Phân tích hình ảnh</div>'
+        '<div class="hero-banner"><div class="hero-pill">▧ &nbsp; WEATHER VISION &nbsp; Phân tích hình ảnh</div>'
         '<h1 class="hero-title" style="font-size:2.35rem;margin-top:1rem">Tổng quan hệ thống</h1></div>',
         unsafe_allow_html=True,
     )
@@ -368,7 +320,7 @@ def page_overview(bundle: dict) -> None:
             st.markdown(
                 f"**Ảnh RGB → resize {config.image_width} × {config.image_height} → chuyển ảnh xám "
                 f"→ HOG ({config.orientations} hướng) → chuẩn hóa StandardScaler → "
-                "SVM / KNN / Decision Tree → tự chọn model có confidence cao nhất → nhãn**"
+                "SVM → nhãn dự đoán**"
             )
             st.caption(
                 "Model nhận diện điều kiện nhìn thấy trong ảnh. Ứng dụng không truy vấn dịch vụ thời tiết "
@@ -391,13 +343,15 @@ def page_overview(bundle: dict) -> None:
         with st.container(border=True):
             st.subheader("Cấu hình mô hình")
             st.write("**Bộ dữ liệu:** Kaggle · Multiclass Weather Dataset")
-            st.write("**Các thuật toán:** SVM, KNN và Decision Tree")
+            st.write("**Mô hình triển khai:** SVM")
             st.write("**Đặc trưng:** HOG, chuẩn hóa bằng StandardScaler")
             st.write(f"**Thời điểm huấn luyện:** {info['trained_at']}")
             st.write(f"**HOG:** {config.orientations} hướng · pixels/cell `{config.pixels_per_cell}` · cells/block `{config.cells_per_block}` · `{config.block_norm}`")
             st.write(f"**Seed:** {info['random_state']} · **Train/Test:** {info['train_samples']:,} / {info['test_samples']:,} ảnh")
+            if "val_samples" in info:
+                st.write(f"**Validation:** {info['val_samples']} ảnh để chọn C theo Macro F1.")
             with st.expander("Siêu tham số huấn luyện"):
-                st.json(info.get("model_parameters", {}))
+                st.json(info.get("model_parameters", {}).get("SVM", {}))
     with labels_col:
         with st.container(border=True):
             st.subheader("Danh sách nhãn")
@@ -429,14 +383,13 @@ def main() -> None:
     with st.sidebar:
         st.markdown(
             '<div class="sidebar-brand"><div class="sidebar-brand-icon">🌦️</div><div>'
-            '<p class="sidebar-brand-title">Skycast Vision</p><p class="sidebar-brand-sub">Weather Image Classifier</p>'
+            '<p class="sidebar-brand-title">Weather Vision</p><p class="sidebar-brand-sub">Weather Image Classifier</p>'
             '</div></div>',
             unsafe_allow_html=True,
         )
         page = st.radio("Menu chính", ["Tổng quan", "Nhận diện ảnh"])
         if st.button("↻ Tải lại mô hình", use_container_width=True):
             load_bundle.clear()
-            load_saved_models.clear()
             st.rerun()
     try:
         bundle = load_bundle(_bundle_signature())

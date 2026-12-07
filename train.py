@@ -8,11 +8,10 @@ Tùy chỉnh: python train.py --image-width 160 --image-height 160 --random-stat
 from __future__ import annotations
 
 import argparse
-import json
+import hashlib
 import os
 import sys
 import tempfile
-import time
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -31,6 +30,7 @@ from sklearn.metrics import (
     accuracy_score,
     classification_report,
     confusion_matrix,
+    f1_score,
     precision_recall_fscore_support,
 )
 from sklearn.model_selection import train_test_split
@@ -62,9 +62,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--orientations", type=int, default=9)
     parser.add_argument("--pixels-per-cell", type=int, nargs=2, default=(8, 8), metavar=("Y", "X"))
     parser.add_argument("--cells-per-block", type=int, nargs=2, default=(2, 2), metavar=("Y", "X"))
-    parser.add_argument("--test-size", type=float, default=0.2)
+    parser.add_argument("--test-size", type=float, default=0.15)
+    parser.add_argument("--val-size", type=float, default=0.15)
     parser.add_argument("--random-state", type=int, default=42)
-    parser.add_argument("--svm-c", type=float, default=10.0)
+    parser.add_argument("--svm-c", type=float, nargs="+", default=[0.1, 1.0, 10.0])
     parser.add_argument("--svm-kernel", choices=("rbf", "linear"), default="rbf")
     parser.add_argument("--knn-neighbors", type=int, default=5)
     parser.add_argument("--knn-weights", choices=("uniform", "distance"), default="distance")
@@ -112,7 +113,9 @@ def collect_images(data_dir: Path) -> pd.DataFrame:
                 continue
             image = read_bgr(image_path)
             if image is not None and image.size:
-                rows.append({"path": image_path, "label": label})
+                rows.append({"path": image_path, "label": label,
+                             "sha256": hashlib.sha256(image_path.read_bytes()).hexdigest(),
+                             "file": image_path.relative_to(class_root).as_posix()})
             else:
                 print(f"Bỏ qua ảnh không đọc được: {image_path}")
     frame = pd.DataFrame(rows)
@@ -190,9 +193,9 @@ def save_confusion_matrices(y_test, predictions: dict, class_names: list[str]) -
 
 def main() -> None:
     args = parse_args()
-    if not 0 < args.test_size < 1:
-        raise ValueError("--test-size phải nằm trong khoảng (0, 1).")
-    if args.knn_neighbors < 1 or args.svm_c <= 0:
+    if min(args.test_size, args.val_size) <= 0 or args.test_size + args.val_size >= 1:
+        raise ValueError("Tỉ lệ validation và test phải dương, với tổng nhỏ hơn 1.")
+    if args.knn_neighbors < 1 or min(args.svm_c) <= 0:
         raise ValueError("KNN neighbors và SVM C phải lớn hơn 0.")
 
     config = HOGConfig(
@@ -205,30 +208,45 @@ def main() -> None:
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
 
-    dataset = collect_images(args.data_dir)
-    class_names = sorted(dataset["label"].unique().tolist())
-    print(f"Số ảnh hợp lệ: {len(dataset)} | Số lớp: {len(class_names)} | Lớp: {', '.join(class_names)}")
-    train_df, test_df = train_test_split(
-        dataset,
-        test_size=args.test_size,
-        random_state=args.random_state,
-        stratify=dataset["label"],
+    raw = collect_images(args.data_dir)
+    dataset = raw.drop_duplicates("sha256").reset_index(drop=True)
+    class_names = sorted(dataset["label"].unique())
+    if set(class_names) != set(CLASS_METADATA):
+        raise ValueError("Cần có đủ năm lớp thời tiết.")
+    if raw.groupby("sha256")["label"].nunique().max() > 1:
+        raise ValueError("Ảnh trùng có nhãn mâu thuẫn. Kiểm tra nhãn trước khi chia tập.")
+    train_df, holdout = train_test_split(
+        dataset, test_size=args.test_size + args.val_size,
+        random_state=args.random_state, stratify=dataset["label"],
     )
-
-    # Tất cả thuật toán dùng cùng HOG và cùng train/test. Scaler chỉ fit trên train.
-    x_all = build_feature_matrix(dataset, config)
-    x_train_raw = x_all[train_df.index.to_numpy()]
-    x_test_raw = x_all[test_df.index.to_numpy()]
-    y_train = train_df["label"].to_numpy()
-    y_test = test_df["label"].to_numpy()
-
+    val_df, test_df = train_test_split(
+        holdout, test_size=args.test_size / (args.test_size + args.val_size),
+        random_state=args.random_state, stratify=holdout["label"],
+    )
+    manifest = pd.concat([df.assign(split=split) for df, split in
+                          [(train_df, "train"), (val_df, "val"), (test_df, "test")]])
+    manifest[["file", "label", "sha256", "split"]].sort_values("file").to_csv(
+        OUTPUTS_DIR / "experiment_split.csv", index=False
+    )
+    features = build_feature_matrix(dataset, config)
     scaler = StandardScaler()
-    x_train = scaler.fit_transform(x_train_raw)
-    x_test = scaler.transform(x_test_raw)
-    print(f"Kích thước vector HOG: {x_train.shape[1]} | Train: {len(y_train)} | Test: {len(y_test)}")
-
+    x_train = scaler.fit_transform(features[train_df.index])
+    y_train = train_df["label"].to_numpy()
+    x_val = scaler.transform(features[val_df.index])
+    validation = []
+    for c in sorted(set(args.svm_c)):
+        candidate = SVC(C=c, kernel=args.svm_kernel)
+        candidate.fit(x_train, y_train)
+        pred = candidate.predict(x_val)
+        validation.append({"C": c, "accuracy": accuracy_score(val_df["label"], pred),
+                           "f1_macro": f1_score(val_df["label"], pred, average="macro")})
+    selected_c = max(validation, key=lambda row: (row["f1_macro"], -row["C"]))["C"]
+    pd.DataFrame(validation).to_csv(OUTPUTS_DIR / "svm_validation.csv", index=False)
+    # Giữ nguyên tập train để đối chiếu tác dụng của tham số và tách hẳn validation.
+    x_test = scaler.transform(features[test_df.index])
+    y_test = test_df["label"].to_numpy()
     model_configs = {
-        "SVM": SVC(C=args.svm_c, kernel=args.svm_kernel, probability=True, random_state=args.random_state),
+        "SVM": SVC(C=selected_c, kernel=args.svm_kernel, probability=True, random_state=args.random_state),
         "KNN": KNeighborsClassifier(n_neighbors=min(args.knn_neighbors, len(y_train)), weights=args.knn_weights),
         "Decision Tree": DecisionTreeClassifier(
             max_depth=args.tree_depth,
@@ -271,19 +289,32 @@ def main() -> None:
         )
         atomic_joblib_dump(model, MODELS_DIR / model_files[name])
 
-    # Chọn Macro F1 cao nhất, sau đó accuracy; nếu hòa thì SVM được ưu tiên.
-    priority = {"SVM": 2, "KNN": 1, "Decision Tree": 0}
-    result_frame = pd.DataFrame(rows).sort_values(
-        ["f1_macro", "accuracy", "model"], ascending=[False, False, True]
-    )
-    best_name = max(rows, key=lambda item: (item["f1_macro"], item["accuracy"], priority[item["model"]]))["model"]
+    # Đối chứng ngoại tuyến với quy tắc của web cũ, dùng chính ba mô hình vừa fit.
+    scores = []
+    labels = []
+    for model in fitted_models.values():
+        probabilities = model.predict_proba(x_test)
+        scores.append(probabilities.max(axis=1))
+        labels.append(model.classes_[probabilities.argmax(axis=1)])
+    winner = np.argmax(scores, axis=0)
+    previous_rule = np.asarray(labels)[winner, np.arange(len(y_test))]
+    audit = test_df[["file", "label"]].copy()
+    for name, prediction in predictions.items():
+        audit[name] = prediction
+    audit["previous_rule"] = previous_rule
+    audit["previous_rule_model"] = np.array(list(fitted_models))[winner]
+    audit.to_csv(OUTPUTS_DIR / "test_predictions.csv", index=False)
+    result_frame = pd.DataFrame(rows)
+    best_name = "SVM"
     best_model = fitted_models[best_name]
     trained_at = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
     info = {
         "model_name": best_name,
         "trained_at": trained_at,
         "version": datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S"),
-        "selection_metric": "f1_macro trên tập test",
+        "selection_metric": "Macro F1 trên validation (tham số C)",
+        "val_samples": len(val_df),
+        "duplicates_removed": len(raw) - len(dataset),
         "class_names": class_names,
         "image_size": [config.image_width, config.image_height],
         "hog_config": config.to_dict(),
@@ -293,7 +324,7 @@ def main() -> None:
         "train_samples": len(train_df),
         "test_samples": len(test_df),
         "model_parameters": {
-            "SVM": {"C": args.svm_c, "kernel": args.svm_kernel, "probability": True},
+            "SVM": {"C": selected_c, "kernel": args.svm_kernel, "probability": True},
             "KNN": {"n_neighbors": min(args.knn_neighbors, len(y_train)), "weights": args.knn_weights},
             "Decision Tree": {"max_depth": args.tree_depth, "min_samples_leaf": args.tree_min_samples_leaf},
         },
@@ -309,7 +340,6 @@ def main() -> None:
     atomic_joblib_dump(
         {
             "model": best_model,
-            "models": fitted_models,
             "scaler": scaler,
             "class_names": class_names,
             "model_info": info,
@@ -335,7 +365,7 @@ def main() -> None:
         "training_seconds": "{:.2f}".format,
         "prediction_ms_per_image": "{:.2f}".format,
     }))
-    print(f"\nMô hình tốt nhất: {best_name} ({info['version']})")
+    print(f"\nMô hình triển khai: {best_name} ({info['version']})")
     print(f"Artifact: {MODELS_DIR}")
     print(f"Báo cáo: {OUTPUTS_DIR} | Confusion matrix: {matrix_path}")
 
