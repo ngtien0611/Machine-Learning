@@ -1,8 +1,61 @@
 {
   "dataset_root": "data/raw/dataset",
+  "total_scanned": 1500,
   "total_valid_images": 1462,
   "corrupted_images": [],
   "duplicate_images_removed": 38,
+  "duplicate_examples": [
+    {
+      "duplicate": "data/raw/dataset/cloudy/cloudy146.jpg",
+      "original": "data/raw/dataset/cloudy/cloudy102.jpg",
+      "label": "cloudy"
+    },
+    {
+      "duplicate": "data/raw/dataset/cloudy/cloudy24.jpg",
+      "original": "data/raw/dataset/cloudy/cloudy110.jpg",
+      "label": "cloudy"
+    },
+    {
+      "duplicate": "data/raw/dataset/cloudy/cloudy3.jpg",
+      "original": "data/raw/dataset/cloudy/cloudy115.jpg",
+      "label": "cloudy"
+    },
+    {
+      "duplicate": "data/raw/dataset/cloudy/cloudy33.jpg",
+      "original": "data/raw/dataset/cloudy/cloudy158.jpg",
+      "label": "cloudy"
+    },
+    {
+      "duplicate": "data/raw/dataset/cloudy/cloudy34.jpg",
+      "original": "data/raw/dataset/cloudy/cloudy30.jpg",
+      "label": "cloudy"
+    },
+    {
+      "duplicate": "data/raw/dataset/cloudy/cloudy38.jpg",
+      "original": "data/raw/dataset/cloudy/cloudy28.jpg",
+      "label": "cloudy"
+    },
+    {
+      "duplicate": "data/raw/dataset/cloudy/cloudy39.jpg",
+      "original": "data/raw/dataset/cloudy/cloudy27.jpg",
+      "label": "cloudy"
+    },
+    {
+      "duplicate": "data/raw/dataset/cloudy/cloudy95.jpg",
+      "original": "data/raw/dataset/cloudy/cloudy129.jpg",
+      "label": "cloudy"
+    },
+    {
+      "duplicate": "data/raw/dataset/cloudy/cloudy99.jpg",
+      "original": "data/raw/dataset/cloudy/cloudy133.jpg",
+      "label": "cloudy"
+    },
+    {
+      "duplicate": "data/raw/dataset/foggy/foggy165.jpg",
+      "original": "data/raw/dataset/foggy/foggy147.jpg",
+      "label": "foggy"
+    }
+  ],
   "split_counts": {
     "train": 1023,
     "test": 220,

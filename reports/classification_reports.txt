@@ -1,7 +1,7 @@
 === BÁO CÁO ĐÁNH GIÁ MÔ HÌNH PHÂN LOẠI THỜI TIẾT ===
 
 --- CNN (MobileNetV2) ---
-Accuracy: 95.91% | Macro F1: 95.70% | Weighted F1: 95.91% | Latency: 1159.36 ms/ảnh
+Accuracy: 95.91% | Macro F1: 95.70% | Weighted F1: 95.91% | Latency: 1166.56 ms/ảnh
 External Unseen Test (alien_test): 100.00%
               precision    recall  f1-score   support
 
@@ -17,23 +17,23 @@ weighted avg     0.9602    0.9591    0.9591       220
 
 
 --- Custom CNN ---
-Accuracy: 90.91% | Macro F1: 90.89% | Weighted F1: 91.01% | Latency: 2626.18 ms/ảnh
-External Unseen Test (alien_test): 86.67%
+Accuracy: 91.36% | Macro F1: 91.31% | Weighted F1: 91.47% | Latency: 2627.12 ms/ảnh
+External Unseen Test (alien_test): 80.00%
               precision    recall  f1-score   support
 
-      cloudy     1.0000    0.8837    0.9383        43
+      cloudy     0.9512    0.9070    0.9286        43
        foggy     0.7885    0.9318    0.8542        44
-       rainy     0.8810    0.8409    0.8605        44
-       shine     0.9706    0.8919    0.9296        37
-     sunrise     0.9444    0.9808    0.9623        52
+       rainy     0.9048    0.8636    0.8837        44
+       shine     1.0000    0.8649    0.9275        37
+     sunrise     0.9623    0.9808    0.9714        52
 
-    accuracy                         0.9091       220
-   macro avg     0.9169    0.9058    0.9089       220
-weighted avg     0.9158    0.9091    0.9101       220
+    accuracy                         0.9136       220
+   macro avg     0.9213    0.9096    0.9131       220
+weighted avg     0.9202    0.9136    0.9147       220
 
 
 --- SVM ---
-Accuracy: 82.73% | Macro F1: 82.53% | Weighted F1: 82.69% | Latency: 4.79 ms/ảnh
+Accuracy: 82.73% | Macro F1: 82.53% | Weighted F1: 82.69% | Latency: 5.12 ms/ảnh
 External Unseen Test (alien_test): 73.33%
               precision    recall  f1-score   support
 
@@ -49,7 +49,7 @@ weighted avg     0.8283    0.8273    0.8269       220
 
 
 --- KNN ---
-Accuracy: 83.64% | Macro F1: 83.22% | Weighted F1: 83.41% | Latency: 6.81 ms/ảnh
+Accuracy: 83.64% | Macro F1: 83.22% | Weighted F1: 83.41% | Latency: 6.53 ms/ảnh
 External Unseen Test (alien_test): 80.00%
               precision    recall  f1-score   support
 
