@@ -1,14 +1,6 @@
 __pycache__/
+*.pyc
 .venv/
-data/dataset/
-data/cleaned_dataset/
-data/weather_labeled/
-/archive/
-/archive.zip
-models/*.pt
-models/*.joblib
-!models/weather_high_model.joblib
-reports/*.json
-!reports/weather_model_metrics.json
-/reports/sunrise_review/
 .streamlit/secrets.toml
+data/raw/
+reports/_*

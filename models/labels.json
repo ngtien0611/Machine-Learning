@@ -1,0 +1,56 @@
+{
+  "classes": [
+    "cloudy",
+    "foggy",
+    "rainy",
+    "shine",
+    "sunrise"
+  ],
+  "class_metadata": {
+    "cloudy": {
+      "vi": "Nhiều mây",
+      "en": "Cloudy",
+      "description": "Bầu trời phủ mây dày hoặc mây xám rải rác, ánh sáng dịu và ít nắng gắt.",
+      "badge_color": "#3B7197"
+    },
+    "foggy": {
+      "vi": "Sương mù",
+      "en": "Foggy",
+      "description": "Tầm nhìn giảm, độ tương phản thấp, cảnh vật mờ nhòe trong lớp sương trắng đục.",
+      "badge_color": "#5C7D99"
+    },
+    "rainy": {
+      "vi": "Mưa",
+      "en": "Rainy",
+      "description": "Trời âm u, mặt đường ẩm ướt hoặc có hạt mưa, mây tối màu và độ ẩm thị giác cao.",
+      "badge_color": "#1668B2"
+    },
+    "shine": {
+      "vi": "Nắng đẹp",
+      "en": "Shine",
+      "description": "Bầu trời trong xanh, ánh sáng mạnh, độ tương phản rõ nét và ít mây che phủ.",
+      "badge_color": "#0F88D9"
+    },
+    "sunrise": {
+      "vi": "Bình minh / Hoàng hôn",
+      "en": "Sunrise",
+      "description": "Ánh sáng ấm sắc cam, vàng, đỏ ở vùng chân trời tạo dải chuyển màu đặc trưng.",
+      "badge_color": "#2680C2"
+    }
+  },
+  "image_size": [
+    224,
+    224
+  ],
+  "best_svm_config": {
+    "kernel": "linear",
+    "C": 1.0
+  },
+  "best_knn_config": {
+    "n_neighbors": 11,
+    "weights": "distance",
+    "metric": "cosine"
+  },
+  "pca_components": 414,
+  "raw_feature_dim": 830
+}

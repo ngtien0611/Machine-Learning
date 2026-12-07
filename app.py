@@ -1,200 +1,435 @@
+"""Ứng dụng Streamlit minh họa Phân loại thời tiết từ hình ảnh (UI Xanh - Trắng hiện đại)."""
+
 from __future__ import annotations
 
-import json
-from datetime import date, datetime
 from html import escape
 from pathlib import Path
 
+import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
-import requests
 import streamlit as st
+from PIL import Image
 
-GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
-FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
-WEATHER = {
-    0: ("Nắng đẹp", "sun"),
-    1: ("Ít mây", "partly"),
-    2: ("Mây rải rác", "partly"),
-    3: ("Nhiều mây", "cloud"),
-    45: ("Sương mù", "fog"),
-    48: ("Sương muối", "fog"),
-    51: ("Mưa phùn nhẹ", "drizzle"),
-    53: ("Mưa phùn", "drizzle"),
-    55: ("Mưa phùn dày", "rain"),
-    56: ("Mưa phùn đóng băng", "drizzle"),
-    57: ("Mưa phùn đóng băng dày", "rain"),
-    61: ("Mưa nhỏ", "drizzle"),
-    63: ("Mưa vừa", "rain"),
-    65: ("Mưa lớn", "rain"),
-    66: ("Mưa rét nhẹ", "drizzle"),
-    67: ("Mưa rét lớn", "rain"),
-    71: ("Tuyết nhẹ", "snow"),
-    73: ("Tuyết vừa", "snow"),
-    75: ("Tuyết dày", "snow"),
-    77: ("Mưa tuyết", "snow"),
-    80: ("Mưa rào nhẹ", "drizzle"),
-    81: ("Mưa rào vừa", "rain"),
-    82: ("Mưa rào lớn", "thunder"),
-    85: ("Tuyết rào nhẹ", "snow"),
-    86: ("Tuyết rào dày", "snow"),
-    95: ("Dông", "thunder"),
-    96: ("Dông, mưa đá nhẹ", "thunder"),
-    99: ("Dông, mưa đá lớn", "thunder"),
-}
+from src.config import CLASS_METADATA, MODEL_COLORS, REPORTS_DIR, SAMPLES_DIR
+from src.predictor import (
+    MODEL_KEYS,
+    list_sample_images,
+    load_all_artifacts,
+    load_reports_bundle,
+    predict_all_models,
+    predict_single_model,
+)
 
-st.set_page_config(page_title="Dự báo thời tiết", page_icon="🌦️", layout="wide")
-from weather_ml import load_model_metrics, load_weather_model, predict_next_day_high
+st.set_page_config(
+    page_title="Phân loại thời tiết thông minh | Weather Vision ML",
+    page_icon="🌤️",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
 
+# ---------------------------------------------------------------------------
+# SVG Icons (tối giản, đồng nhất tông xanh dương)
+# ---------------------------------------------------------------------------
+ICON_CLOUD_SUN = """
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M12 2v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="M20 12h2"/><path d="m19.07 4.93-1.41 1.41"/>
+  <path d="M15.947 12.65a4 4 0 0 0-5.925-4.128"/><path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z"/>
+</svg>
+"""
 
-@st.cache_resource(show_spinner=False)
-def get_weather_model():
-    return load_weather_model()
+ICON_SPARK = """
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1M7.7 16.3l-2.1 2.1"/>
+</svg>
+"""
 
-
-@st.cache_data(show_spinner=False)
-def get_weather_model_metrics():
-    return load_model_metrics()
-
-
+# ---------------------------------------------------------------------------
+# CSS Design System: Blue & White Theme (Contrast >= 4.5:1)
+# ---------------------------------------------------------------------------
 st.markdown(
     """
     <style>
-    @import url('https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+
     :root {
-      --blue-950: #12365a; --blue-900: #174a77; --blue-800: #176ca8;
-      --blue-700: #167fbd; --blue-600: #2498d0; --blue-500: #5db9e5;
-      --blue-100: #dff3ff; --blue-50: #f0f9ff; --ink: #193a57;
-      --muted: #60788d; --line: #dbe9f4; --surface: #fff;
-      --shadow-sm: 0 6px 20px rgba(24, 83, 132, .07);
-      --shadow-md: 0 15px 40px rgba(24, 83, 132, .13);
+      --blue-950: #0A2A4A;
+      --blue-900: #0F4C81;
+      --blue-800: #16609D;
+      --blue-700: #1D75BA;
+      --blue-600: #2B8CBE;
+      --blue-200: #C6E0F5;
+      --blue-100: #E4F2FD;
+      --blue-50:  #F4F9FF;
+      --surface:  #FFFFFF;
+      --ink:      #122D46;
+      --muted:    #4A657E;
+      --line:     #D5E6F5;
+      --shadow-sm: 0 4px 16px rgba(15, 76, 129, 0.06);
+      --shadow-md: 0 12px 30px rgba(15, 76, 129, 0.11);
     }
-    html, body, [class*="css"] { font-family: 'Open Sans', sans-serif; }
-    h1, h2, h3, h4 { font-family: 'Poppins', sans-serif; letter-spacing: -.025em; }
-    .stApp { background: radial-gradient(circle at 8% 18%, #ffffffd9 0 2px, transparent 4px), radial-gradient(circle at 78% 16%, #55b9e51a 0 2px, transparent 3px), radial-gradient(circle at 42% 76%, #2c8fc414 0 3px, transparent 4px), radial-gradient(ellipse at 8% 0%, #ffffff 0, transparent 40%), linear-gradient(145deg,#eef8ff 0%,#f7fbff 48%,#e8f5ff 100%); color: var(--ink); }
-    [data-testid="stHeader"] { background: transparent; }
-    [data-testid="stSidebar"] { background:linear-gradient(180deg,#153b61 0%,#102e4e 100%); border-right:1px solid #284e70; }
-    [data-testid="stSidebar"] > div:first-child { padding:1.1rem .85rem 1rem; }
-    [data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap:.5rem; }
-    [data-testid="stSidebar"] [data-testid="stButton"] { margin:.12rem 0; }
-    [data-testid="stSidebar"] [data-testid="stButton"] button { width:100%; min-height:54px; justify-content:flex-start; padding:.72rem .8rem; border:1px solid transparent !important; border-radius:10px; background:transparent !important; color:#d4e8f8 !important; text-align:left; transition:background .18s ease,border-color .18s ease,color .18s ease,transform .18s ease; }
-    [data-testid="stSidebar"] [data-testid="stButton"] button * { color:#d4e8f8 !important; }
-    [data-testid="stSidebar"] [data-testid="stButton"] button:hover { background:#ffffff12 !important; border-color:#ffffff12 !important; color:#fff !important; transform:translateX(2px); }
-    [data-testid="stSidebar"] [data-testid="stButton"] button:hover * { color:#fff !important; }
-    [data-testid="stSidebar"] [data-testid="stButton"] button[data-testid="stBaseButton-primary"] { background:#ffffff19 !important; border-left:3px solid #61c4f1 !important; color:#fff !important; font-weight:700; }
-    [data-testid="stSidebar"] [data-testid="stButton"] button[data-testid="stBaseButton-primary"] * { color:#fff !important; }
-    [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { color:inherit; }
-    .sidebar-brand { display:flex; align-items:center; gap:.7rem; margin:.1rem 0 1.9rem; padding:.25rem .15rem 1.1rem; border-bottom:1px solid #ffffff20; }
-    .sidebar-brand-icon { display:grid; place-items:center; flex:0 0 42px; width:42px; height:42px; border-radius:12px; color:#fff; background:linear-gradient(145deg,#31a8d8,#176ca8); font-size:1.35rem; font-weight:700; }
-    .sidebar-brand-icon svg { display:block; width:25px; height:25px; }
-    [data-testid="stSidebar"] .sidebar-brand-title { margin:0; color:#fff !important; font-family:'Poppins',sans-serif; font-size:1.02rem; font-weight:700; line-height:1.2; white-space:nowrap; }
-    [data-testid="stSidebar"] .sidebar-brand-title span { color:#78d2fb !important; }
-    [data-testid="stSidebar"] .sidebar-brand-subtitle { margin:.26rem 0 0; color:#a9c9df !important; font-size:.59rem; letter-spacing:.1em; text-transform:uppercase; white-space:nowrap; }
-    [data-testid="stSidebar"] .sidebar-section { margin:.15rem .2rem .55rem; color:#90b4ce !important; font-size:.68rem; font-weight:700; letter-spacing:.1em; text-transform:uppercase; }
-    .sidebar-status { margin-top:1.25rem; padding:.8rem; border:1px solid #ffffff20; border-radius:12px; background:#ffffff0b; color:#b6d0ce; font-size:.76rem; line-height:1.55; }
-    .sidebar-status strong { display:block; margin-bottom:.15rem; color:#fff; font-size:.8rem; }
-    .sidebar-footer { position:relative; margin-top:2.4rem; padding:1rem .2rem .2rem; border-top:1px solid #ffffff20; color:#a9c9df; font-size:.75rem; line-height:1.8; }
-    .sidebar-footer strong { color:#e2f3ff; }
-    .topbar { display:flex; justify-content:space-between; align-items:center; gap:1rem; margin:-.35rem 0 1.7rem; padding-bottom:1rem; border-bottom:1px solid #c9deef; color:#6a8298; font-size:.84rem; }
-    .topbar strong { color:#176ca8; font-weight:600; }
-    .topbar-status { display:inline-flex; align-items:center; gap:.5rem; padding:.5rem .75rem; border:1px solid #d7e8f5; border-radius:10px; background:#ffffffdf; color:#176ca8; font-weight:600; }
-    .overview-hero { position:relative; overflow:hidden; min-height:300px; padding:2.2rem 2.4rem; border:1px solid #d5e7f5; border-radius:20px; color:var(--ink); background:linear-gradient(95deg,#ffffffed 0%,#ffffffd9 48%,#e1f3ffbd 100%); box-shadow:0 12px 30px #367bb01a; }
-    .overview-hero:after { content:'☀'; position:absolute; right:8%; top:12%; color:#f4bd54; font-size:10rem; line-height:1; opacity:.26; text-shadow:35px 55px 0 #55aee0; pointer-events:none; }
-    .overview-hero h2 { position:relative; z-index:1; max-width:620px; margin:.45rem 0 .65rem; color:#12365a; font-size:clamp(1.8rem,3vw,2.55rem); }
-    .overview-hero p { position:relative; z-index:1; max-width:650px; margin:0; color:#58758e; line-height:1.75; }
-    .hero-eyebrow { position:relative; z-index:1; color:#167fbd; font-size:.75rem; font-weight:700; letter-spacing:.12em; }
-    .overview-card { min-height:135px; padding:1.1rem; border:1px solid var(--line); border-radius:18px; background:#fff; box-shadow:var(--shadow-sm); }
-    .overview-card-label { color:var(--muted); font-size:.83rem; font-weight:600; }
-    .overview-card-value { margin-top:.55rem; color:var(--blue-900); font-family:'Poppins',sans-serif; font-size:1.45rem; font-weight:700; }
-    .overview-card-note { margin-top:.25rem; color:#71869a; font-size:.78rem; }
-    .info-panel { padding:1rem 1.1rem; border:1px solid #d5e7f5; border-radius:15px; background:#fff; box-shadow:var(--shadow-sm); }
-    .info-panel h3 { margin:.1rem 0 .45rem; color:var(--blue-950); font-size:1.05rem; }
-    .info-panel p { margin:0; color:var(--muted); font-size:.88rem; line-height:1.6; }
-    [data-testid="stAppViewContainer"] > .main .block-container { max-width: 1220px; padding: 2.2rem 2rem 3rem; }
-    .brandline { display:flex; align-items:center; gap:.7rem; color:var(--blue-800); font-size:.76rem; font-weight:700; letter-spacing:.13em; text-transform:uppercase; margin-bottom:1.25rem; }
-    .brandmark { display:grid; place-items:center; width:34px; height:34px; border-radius:11px; color:white; background:linear-gradient(145deg,var(--blue-600),var(--blue-800)); box-shadow:0 5px 14px #1683c433; }
-    .page-heading { margin:0 !important; color:var(--blue-950); font-size:clamp(1.7rem,3vw,2.45rem) !important; line-height:1.18 !important; }
-    .page-subtitle { color:var(--muted); font-size:1rem; line-height:1.65; margin:.45rem 0 1.45rem; }
-    [data-testid="stForm"] { padding:1rem 1.1rem .7rem; background:var(--surface); border:1px solid var(--line); border-radius:20px; box-shadow:var(--shadow-sm); }
-    [data-testid="stTextInput"] input, [data-testid="stSelectbox"] [data-baseweb="select"] > div { min-height:48px; border-radius:12px; border-color:#c9ddec; background:#fff; color:var(--ink); transition:border-color .18s ease, box-shadow .18s ease, background .18s ease; }
-    [data-testid="stTextInput"] input:focus, [data-testid="stTextInput"] input:focus-visible { border-color:var(--blue-600); box-shadow:0 0 0 3px #1683c426; }
-    [data-testid="stFormSubmitButton"] button { min-height:48px; border-radius:12px; background:var(--blue-700); border:1px solid var(--blue-700); color:#fff; font-weight:700; transition:transform .18s ease, box-shadow .18s ease, background .18s ease; }
-    [data-testid="stFormSubmitButton"] button:hover { background:var(--blue-800); border-color:var(--blue-800); box-shadow:0 8px 18px #1269a833; transform:translateY(-1px); }
-    button:focus-visible, [role="combobox"]:focus-visible { outline:3px solid #29a3e0 !important; outline-offset:2px; }
-    .search-hint { color:var(--muted); font-size:.86rem; margin:.6rem .2rem 1.5rem; }
-    .location-row { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin:1.6rem 0 1rem; }
-    .location-name { margin:0 !important; color:var(--blue-950); font-size:1.25rem !important; }
-    .update-pill { display:inline-flex; align-items:center; gap:.45rem; padding:.48rem .75rem; border-radius:999px; background:#e9f6ff; color:var(--blue-800); font-size:.78rem; font-weight:600; }
-    .status-dot { width:7px; height:7px; border-radius:50%; background:#24a276; box-shadow:0 0 0 4px #24a27620; }
-    .weather-layout { display:grid; grid-template-columns:minmax(250px,.92fr) minmax(0,1.6fr); gap:1rem; align-items:stretch; }
-    .weather-primary { position:relative; overflow:hidden; min-height:290px; padding:1.55rem; border-radius:24px; color:#fff; background:linear-gradient(145deg,#14518d 0%,#167fbd 62%,#39a9dc 100%); box-shadow:0 16px 34px #145a8a28; animation:rise-in .55s cubic-bezier(.2,.7,.2,1) both; }
-    .weather-primary:after { content:''; position:absolute; width:230px; height:230px; right:-95px; top:-100px; border:1px solid #ffffff2b; border-radius:50%; box-shadow:0 0 0 24px #ffffff0d,0 0 0 50px #ffffff09; pointer-events:none; }
-    .today-date { color:#d5edff; font-size:.88rem; }
-    .today-condition { margin:.45rem 0 0; color:white; font-family:'Poppins',sans-serif; font-size:1.05rem; font-weight:600; }
-    .today-temperature { display:flex; align-items:center; gap:.65rem; margin:.8rem 0 .3rem; font-family:'Poppins',sans-serif; font-size:clamp(3.7rem,6vw,5rem); font-weight:600; line-height:1; letter-spacing:-.07em; font-variant-numeric:tabular-nums; }
-    .today-temperature .weather-icon { width:68px; height:68px; color:#fff; }
-    .feels-like { color:#e1f3ff; font-size:.92rem; }
-    .today-range { display:flex; gap:.75rem; margin-top:1.35rem; padding-top:1rem; border-top:1px solid #ffffff35; color:white; font-size:.9rem; font-weight:600; }
-    .today-range span { color:#d5edff; font-weight:400; }
-    .metrics-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.85rem; }
-    .metric-card { display:flex; flex-direction:column; justify-content:space-between; min-height:137px; padding:1.05rem 1.1rem; border:1px solid var(--line); border-radius:18px; background:var(--surface); box-shadow:var(--shadow-sm); transition:transform .2s ease, box-shadow .2s ease, border-color .2s ease; animation:rise-in .5s cubic-bezier(.2,.7,.2,1) both; }
-    .metric-card:hover { transform:translateY(-3px); border-color:#bbd9f2; box-shadow:var(--shadow-md); }
-    .metric-label { display:flex; align-items:center; gap:.55rem; color:var(--muted); font-size:.87rem; font-weight:600; }
-    .metric-icon { display:grid; place-items:center; width:32px; height:32px; color:var(--blue-700); background:var(--blue-50); border-radius:10px; }
-    .metric-icon svg { width:17px; height:17px; }
-    .metric-value { margin-top:.75rem; color:var(--blue-950); font-family:'Poppins',sans-serif; font-size:1.55rem; font-weight:600; line-height:1.2; font-variant-numeric:tabular-nums; }
-    .section-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:1rem; margin:2.2rem 0 .95rem; }
-    .section-heading h3 { margin:0; color:var(--blue-950); font-size:1.18rem; }
-    .section-heading p { margin:0; color:var(--muted); font-size:.84rem; }
-    .forecast-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:.75rem; }
-    .forecast-card { min-width:0; padding:1rem .6rem; border:1px solid var(--line); border-radius:18px; background:var(--surface); box-shadow:var(--shadow-sm); text-align:center; transition:transform .2s ease, box-shadow .2s ease, border-color .2s ease; animation:rise-in .48s cubic-bezier(.2,.7,.2,1) both; }
-    .forecast-card:hover { transform:translateY(-4px); border-color:#b6d6f0; box-shadow:var(--shadow-md); }
-    .forecast-day { color:var(--blue-950); font-size:.82rem; font-weight:700; }
-    .forecast-date { margin-top:.15rem; color:var(--muted); font-size:.77rem; }
-    .forecast-icon-wrap { display:grid; place-items:center; min-height:68px; margin:.5rem 0 .15rem; color:var(--blue-600); }
-    .weather-icon { width:46px; height:46px; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round; fill:none; }
-    .forecast-condition { min-height:2.6rem; color:var(--muted); font-size:.76rem; line-height:1.45; }
-    .forecast-temps { display:flex; justify-content:center; gap:.45rem; margin-top:.45rem; color:var(--blue-950); font-size:.86rem; font-weight:700; font-variant-numeric:tabular-nums; }
-    .forecast-temps .low { color:#71869a; font-weight:500; }
-    .ml-panel { margin-top:1.4rem; padding:1.2rem 1.35rem; border:1px solid #cfe5f6; border-radius:20px; background:linear-gradient(110deg,#edf7ff,#fff 72%); box-shadow:var(--shadow-sm); animation:rise-in .55s cubic-bezier(.2,.7,.2,1) both; }
-    .ml-top { display:flex; align-items:center; justify-content:space-between; gap:1.25rem; }
-    .ml-badge { display:inline-flex; align-items:center; padding:.32rem .58rem; border:1px solid #c8e3f6; border-radius:999px; background:#fff; color:var(--blue-800); font-size:.68rem; font-weight:700; letter-spacing:.08em; }
-    .ml-panel h3 { margin:.6rem 0 .2rem; color:var(--blue-950); font-size:1.1rem; }
-    .ml-panel p { margin:0; color:var(--muted); font-size:.86rem; line-height:1.55; }
-    .ml-prediction { color:var(--blue-800); font-family:'Poppins',sans-serif; font-size:2.4rem; font-weight:700; white-space:nowrap; font-variant-numeric:tabular-nums; }
-    .ml-details { display:flex; flex-wrap:wrap; gap:.55rem 1.25rem; margin-top:.9rem; padding-top:.8rem; border-top:1px solid #dceaf5; color:#45627e; font-size:.8rem; }
-    .ml-details strong { color:var(--blue-950); }
-    .app-footer { display:flex; justify-content:space-between; gap:1rem; margin-top:1.8rem; padding-top:1rem; border-top:1px solid var(--line); color:#687f94; font-size:.78rem; line-height:1.5; }
-    .empty-state { margin-top:1rem; padding:2rem 1.25rem; border:1px dashed #bfd3e6; border-radius:20px; background:#ffffffb8; text-align:center; }
-    .empty-state svg { width:44px; height:44px; margin-bottom:.7rem; color:var(--blue-600); }
-    .empty-state h3 { margin:0 0 .35rem; color:var(--blue-950); font-size:1.05rem; }
-    .empty-state p { margin:0; color:var(--muted); font-size:.92rem; }
-    [data-testid="stAlert"] { border-radius:14px; }
-    @keyframes rise-in { from { opacity:0; transform:translateY(9px); } to { opacity:1; transform:translateY(0); } }
-    @media (min-width:1440px) { [data-testid="stAppViewContainer"] > .main .block-container { max-width:1280px; } }
-    @media (max-width:1024px) { [data-testid="stAppViewContainer"] > .main .block-container { padding:1.7rem 1.4rem 2.5rem; } .forecast-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
-    @media (max-width:767px) {
-      [data-testid="stAppViewContainer"] > .main .block-container { padding:1.1rem .9rem 2rem; }
-      .topbar { align-items:flex-start; flex-direction:column; margin-top:0; gap:.65rem; }
-      .overview-hero { min-height:255px; padding:1.5rem 1.2rem; }
-      .overview-hero:after { right:0; top:32%; font-size:7rem; }
-      .page-subtitle { margin-bottom:1rem; font-size:.94rem; }
-      [data-testid="stForm"] { padding:.85rem .8rem .55rem; }
-      .weather-layout { grid-template-columns:1fr; }
-      .weather-primary { min-height:255px; }
-      .ml-top { align-items:flex-start; }
-      .ml-prediction { font-size:2rem; }
-      .metrics-grid { gap:.65rem; }
-      .metric-card { min-height:118px; padding:.85rem; }
-      .metric-label { font-size:.82rem; }
-      .metric-value { font-size:1.35rem; }
-      .forecast-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; }
-      .forecast-card { padding:.9rem .65rem; }
-      .location-row { align-items:flex-start; flex-direction:column; gap:.55rem; }
-      .section-heading { align-items:flex-start; flex-direction:column; gap:.3rem; margin-top:1.8rem; }
-      .app-footer { flex-direction:column; gap:.35rem; }
+
+    html, body, [class*="css"] {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--ink);
     }
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
+
+    h1, h2, h3, h4 {
+      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+      letter-spacing: -0.02em;
+      color: var(--blue-950) !important;
+    }
+
+    code {
+      background: #EAF4FD !important;
+      color: #0F4C81 !important;
+      padding: 0.14rem 0.4rem !important;
+      border-radius: 6px !important;
+      font-weight: 600;
+      border: 1px solid #CEE4F7;
+    }
+
+    .stApp {
+      background:
+        radial-gradient(ellipse at 10% 0%, #FFFFFF 0%, transparent 45%),
+        radial-gradient(ellipse at 92% 8%, #E1F1FF 0%, transparent 40%),
+        linear-gradient(160deg, #F3F8FE 0%, #FFFFFF 55%, #ECF5FF 100%);
+    }
+
+    [data-testid="stHeader"] {
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid #E2EFF9;
+    }
+
+    /* Native bordered containers styled as Blue-White Cards */
+    [data-testid="stVerticalBlockBorderWrapper"] {
+      background: var(--surface);
+      border: 1px solid var(--line) !important;
+      border-radius: 18px !important;
+      padding: 0.45rem 0.55rem !important;
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Sidebar Xanh Navy */
+    [data-testid="stSidebar"] {
+      background: linear-gradient(180deg, #0D3B66 0%, #092847 100%);
+      border-right: 1px solid #1E4F7D;
+    }
+
+    [data-testid="stSidebar"] * {
+      color: #E7F3FF;
+    }
+
+    [data-testid="stSidebar"] .stRadio > label {
+      color: #B9D8F2 !important;
+      font-size: 0.76rem !important;
+      font-weight: 700 !important;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    [data-testid="stSidebar"] div[role="radiogroup"] label {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      padding: 0.58rem 0.78rem;
+      margin-bottom: 0.35rem;
+      transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+    }
+
+    [data-testid="stSidebar"] div[role="radiogroup"] label:hover {
+      background: rgba(255, 255, 255, 0.15);
+      border-color: rgba(120, 200, 245, 0.5);
+      transform: translateX(2px);
+    }
+
+    .sidebar-brand {
+      display: flex;
+      align-items: center;
+      gap: 0.78rem;
+      padding: 0.25rem 0 1.1rem;
+      margin-bottom: 1.15rem;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+    }
+
+    .sidebar-brand-icon {
+      display: grid;
+      place-items: center;
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #2B8CBE 0%, #16609D 100%);
+      color: #FFFFFF;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+      flex-shrink: 0;
+    }
+
+    .sidebar-brand-title {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 1.03rem;
+      font-weight: 800;
+      color: #FFFFFF !important;
+      line-height: 1.2;
+      margin: 0;
+    }
+
+    .sidebar-brand-sub {
+      font-size: 0.7rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #9CC9EC !important;
+      margin: 0.18rem 0 0;
+    }
+
+    .sidebar-note {
+      margin-top: 1.1rem;
+      padding: 0.85rem 0.95rem;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 0.8rem;
+      line-height: 1.55;
+      color: #DCEEFF !important;
+    }
+
+    /* Container chính */
+    [data-testid="stAppViewContainer"] > .main .block-container {
+      max-width: 1240px;
+      padding: 1.5rem 2rem 3rem;
+    }
+
+    /* Hero Header */
+    .hero-banner {
+      padding: 1.5rem 1.8rem;
+      border-radius: 20px;
+      background: linear-gradient(115deg, #FFFFFF 0%, #F4FAFF 55%, #E3F2FD 100%);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 1.25rem;
+    }
+
+    .hero-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.42rem;
+      padding: 0.3rem 0.72rem;
+      border-radius: 999px;
+      background: #E5F3FF;
+      border: 1px solid #C2E0FA;
+      color: var(--blue-900);
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .hero-title {
+      margin: 0.58rem 0 0.32rem;
+      font-size: clamp(1.55rem, 2.5vw, 2.1rem);
+      font-weight: 800;
+      color: var(--blue-950);
+      line-height: 1.18;
+    }
+
+    .hero-desc {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+      line-height: 1.6;
+      max-width: 820px;
+    }
+
+    /* HTML Info Card */
+    .bw-html-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 1.25rem 1.35rem;
+      box-shadow: var(--shadow-sm);
+      height: 100%;
+    }
+
+    .bw-html-card h3 {
+      margin: 0 0 0.7rem;
+      font-size: 1.12rem;
+      color: var(--blue-950);
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 0.9rem;
+      margin-bottom: 1.2rem;
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 1rem 1.15rem;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .kpi-label {
+      color: var(--muted);
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    .kpi-value {
+      margin-top: 0.35rem;
+      color: var(--blue-900);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 1.5rem;
+      font-weight: 800;
+      line-height: 1.15;
+    }
+
+    .kpi-sub {
+      margin-top: 0.25rem;
+      color: #5A758E;
+      font-size: 0.77rem;
+    }
+
+    /* Prediction Banner Card */
+    .pred-hero {
+      border-radius: 18px;
+      padding: 1.35rem 1.45rem;
+      color: #FFFFFF;
+      background: linear-gradient(135deg, #0D3B66 0%, #1668B2 60%, #2B8CBE 100%);
+      box-shadow: 0 14px 28px rgba(15, 76, 129, 0.20);
+      margin-bottom: 1rem;
+    }
+
+    .pred-hero-eyebrow {
+      font-size: 0.73rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #C7E6FF;
+    }
+
+    .pred-hero-main {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 1rem;
+      margin-top: 0.35rem;
+      flex-wrap: wrap;
+    }
+
+    .pred-hero-label {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 1.85rem;
+      font-weight: 800;
+      color: #FFFFFF;
+    }
+
+    .pred-hero-conf {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 1.55rem;
+      font-weight: 700;
+      color: #E7F5FF;
+    }
+
+    .pred-hero-desc {
+      margin-top: 0.45rem;
+      color: #E5F3FF;
+      font-size: 0.88rem;
+      line-height: 1.5;
+    }
+
+    .pred-hero-meta {
+      margin-top: 0.85rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid rgba(255, 255, 255, 0.22);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem 1.4rem;
+      font-size: 0.81rem;
+      color: #DCEEFF;
+    }
+
+    /* Probability Bar List */
+    .prob-row { margin-bottom: 0.62rem; }
+    .prob-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.86rem;
+      margin-bottom: 0.22rem;
+    }
+    .prob-name { font-weight: 600; color: var(--blue-950); }
+    .prob-pct {
+      font-weight: 700;
+      color: var(--blue-900);
+      font-variant-numeric: tabular-nums;
+    }
+    .prob-track {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: #E8F3FC;
+      overflow: hidden;
+    }
+    .prob-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #2B8CBE 0%, #0F4C81 100%);
+    }
+    .prob-fill-muted {
+      height: 100%;
+      border-radius: 999px;
+      background: #9CC9E8;
+    }
+
+    /* Responsive Compare Grid (không bị cắt chữ trên màn hình vừa) */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+
+    .compare-card {
+      background: #FFFFFF;
+      border: 1px solid var(--line);
+      border-top: 4px solid #0F4C81;
+      border-radius: 16px;
+      padding: 0.95rem 1rem;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .compare-model-tag {
+      display: inline-block;
+      padding: 0.22rem 0.58rem;
+      border-radius: 999px;
+      background: #EAF4FD;
+      color: #0F4C81;
+      font-size: 0.74rem;
+      font-weight: 700;
+    }
+
+    .compare-pred {
+      margin: 0.55rem 0 0.22rem;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 1.2rem;
+      font-weight: 800;
+      color: #0A2A4A;
+    }
+
+    .compare-sub {
+      color: var(--muted);
+      font-size: 0.82rem;
+      line-height: 1.45;
+    }
+
+    [data-testid="stFileUploader"] {
+      background: #F8FBFF;
+      border: 1.5px dashed #9AC4E8;
+      border-radius: 14px;
+      padding: 0.4rem;
     }
     </style>
     """,
@@ -202,363 +437,517 @@ st.markdown(
 )
 
 
-def weather_info(code: int) -> tuple[str, str]:
-    return WEATHER.get(code, ("Không rõ", "cloud"))
+@st.cache_resource(show_spinner="Đang nạp các mô hình CNN, SVM, KNN...")
+def get_artifacts() -> dict:
+    return load_all_artifacts()
 
 
-def weather_svg(icon: str, size: int = 48) -> str:
-    parts = {
-        "sun": '<circle cx="32" cy="32" r="10"/><path d="M32 5v6m0 42v6M5 32h6m42 0h6M12.9 12.9l4.3 4.3m29.6 29.6 4.3 4.3m0-38.2-4.3 4.3m-29.6 29.6-4.3 4.3"/>',
-        "partly": '<circle cx="43" cy="19" r="8"/><path d="M43 5v3m0 22v3m14-14h-3m-22 0h-3m24-10-2 2m-16 16-2 2m20 0-2-2m-16-16-2-2"/><path d="M43 47H19a10 10 0 1 1 2-19 14 14 0 0 1 27 4 8 8 0 0 1-5 15Z"/>',
-        "cloud": '<path d="M48 48H17a12 12 0 1 1 3-23 17 17 0 0 1 33 5 9 9 0 0 1-5 18Z"/>',
-        "fog": '<path d="M47 35H18a10 10 0 1 1 2-20 14 14 0 0 1 27 4 8 8 0 0 1 0 16Z"/><path d="M9 43h38M15 51h32"/>',
-        "drizzle": '<path d="M47 36H18a10 10 0 1 1 2-20 14 14 0 0 1 27 4 8 8 0 0 1 0 16Z"/><path d="m23 43-2 5m13-5-2 5m13-5-2 5"/>',
-        "rain": '<path d="M47 35H18a10 10 0 1 1 2-20 14 14 0 0 1 27 4 8 8 0 0 1 0 16Z"/><path d="m23 42-4 8m17-8-4 8m17-8-4 8"/>',
-        "snow": '<path d="M47 35H18a10 10 0 1 1 2-20 14 14 0 0 1 27 4 8 8 0 0 1 0 16Z"/><path d="M23 43v10m-4-7 8 4m0-8-8 4m21-3v10m-4-7 8 4m0-8-8 4"/>',
-        "thunder": '<path d="M47 35H18a10 10 0 1 1 2-20 14 14 0 0 1 27 4 8 8 0 0 1 0 16Z"/><path d="m34 39-8 12h8l-2 9 12-15h-9l3-6"/>',
-    }
-    return f'<svg class="weather-icon" width="{size}" height="{size}" viewBox="0 0 64 64" aria-hidden="true" focusable="false">{parts.get(icon, parts["cloud"])}</svg>'
+@st.cache_data(show_spinner=False)
+def get_reports() -> dict:
+    return load_reports_bundle()
 
 
-def line_icon(name: str) -> str:
-    paths = {
-        "thermometer": '<path d="M14 14a4 4 0 0 0-8 0v18.3a8 8 0 1 0 8 0V14Z"/><path d="M10 22v18"/>',
-        "drop": '<path d="M12 22a8 8 0 0 0 16 0c0-5-8-16-8-16s-8 11-8 16Z"/><path d="M17 23a3 3 0 0 0 3 3"/>',
-        "wind": '<path d="M3 8h12a3 3 0 1 0-3-3"/><path d="M2 12h19a3 3 0 1 1-3 3"/><path d="M4 16h8a3 3 0 1 1-3 3"/>',
-        "rain": '<path d="M7 13a5 5 0 0 1 4.9-6A7 7 0 0 1 25 9a4 4 0 0 1 0 8H8a5 5 0 0 1-1-4Z"/><path d="m11 20-1 3m7-3-1 3m7-3-1 3"/>',
-    }
-    return f'<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{paths[name]}</svg>'
-
-
-def place_label(place: dict) -> str:
-    parts = [place.get("name"), place.get("admin1"), place.get("country")]
-    return ", ".join(dict.fromkeys(part for part in parts if part))
-
-
-@st.cache_data(ttl=3600, show_spinner=False)
-def search_places(query: str) -> list[dict]:
-    response = requests.get(
-        GEOCODING_URL,
-        params={"name": query, "count": 8, "language": "vi", "format": "json"},
-        timeout=15,
-    )
-    response.raise_for_status()
-    return response.json().get("results", [])
-
-
-@st.cache_data(ttl=1800, show_spinner=False)
-def get_forecast(latitude: float, longitude: float, timezone: str) -> dict:
-    response = requests.get(
-        FORECAST_URL,
-        params={
-            "latitude": latitude,
-            "longitude": longitude,
-            "current": "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m",
-            "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max",
-            "forecast_days": 7,
-            "timezone": timezone or "auto",
-        },
-        timeout=20,
-    )
-    response.raise_for_status()
-    return response.json()
-
-
-PROJECT_DIR = Path(__file__).resolve().parent
-HISTORY_PATH = PROJECT_DIR / "data" / "weather_forecast_history.json"
-
-
-def load_forecast_history() -> list[dict]:
-    if not HISTORY_PATH.exists():
-        return []
-    try:
-        payload = json.loads(HISTORY_PATH.read_text(encoding="utf-8"))
-        return payload if isinstance(payload, list) else []
-    except (OSError, json.JSONDecodeError):
-        return []
-
-
-def save_forecast_history(record: dict) -> None:
-    history = load_forecast_history()
-    key = (record["date"], record["location"])
-    history = [item for item in history if (item.get("date"), item.get("location")) != key]
-    history.insert(0, record)
-    HISTORY_PATH.parent.mkdir(parents=True, exist_ok=True)
-    HISTORY_PATH.write_text(json.dumps(history[:100], ensure_ascii=False, indent=2), encoding="utf-8")
-
-
-def open_forecast_page() -> None:
-    st.session_state["weather_navigation"] = "Dự báo thời tiết"
-
-
-def set_weather_navigation(page: str) -> None:
-    st.session_state["weather_navigation"] = page
-
-
-if st.session_state.get("weather_navigation") not in {"Tổng quan", "Dự báo thời tiết", "Lịch sử dự báo"}:
-    st.session_state["weather_navigation"] = "Dự báo thời tiết"
-
-with st.sidebar:
+def render_hero(badge: str, title: str, subtitle: str) -> None:
     st.markdown(
-        '<div class="sidebar-brand"><span class="sidebar-brand-icon">'
-        '<svg viewBox="0 0 32 32" fill="none" aria-hidden="true">'
-        '<circle cx="22" cy="10" r="4" fill="#ffd166"/><path d="M22 2.5v2m0 11v2m7.5-7.5h-2m-11 0h-2m12.8-5.3-1.4 1.4m-8 8-1.4 1.4m10.8 0-1.4-1.4" stroke="#ffd166" stroke-width="1.6" stroke-linecap="round"/>'
-        '<path d="M8.5 25h14a5 5 0 0 0 .4-10 7 7 0 0 0-13-1.8A5.5 5.5 0 0 0 8.5 25Z" fill="#f7fcff" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>'
-        '</span><div><p class="sidebar-brand-title">Skycast<span> Weather</span></p><p class="sidebar-brand-subtitle">Weather forecast system</p></div></div>',
+        f"""
+        <div class="hero-banner">
+          <div class="hero-pill">{ICON_SPARK}<span>{escape(badge)}</span></div>
+          <h1 class="hero-title">{escape(title)}</h1>
+          <p class="hero-desc">{escape(subtitle)}</p>
+        </div>
+        """,
         unsafe_allow_html=True,
     )
-    st.markdown('<p class="sidebar-section">Menu chính</p>', unsafe_allow_html=True)
-    nav_items = [
-        ("Tổng quan", "▦　Tổng quan"),
-        ("Dự báo thời tiết", "⌕　Dự báo thời tiết"),
-        ("Lịch sử dự báo", "▤　Lịch sử dự báo"),
-    ]
-    for index, (page, label) in enumerate(nav_items):
-        st.button(
-            label,
-            key=f"weather_nav_{index}",
-            type="primary" if st.session_state["weather_navigation"] == page else "secondary",
-            use_container_width=True,
-            on_click=set_weather_navigation,
-            args=(page,),
+
+
+def render_probability_bars(prob_rows: list[dict], top_label: str) -> None:
+    html_parts = []
+    for row in prob_rows:
+        pct = row["probability"] * 100.0
+        fill_cls = "prob-fill" if row["label"] == top_label else "prob-fill-muted"
+        html_parts.append(
+            f'<div class="prob-row">'
+            f'<div class="prob-header">'
+            f'<span class="prob-name">{escape(row["label_vi"])} ({escape(row["label"])})</span>'
+            f'<span class="prob-pct">{pct:.2f}%</span>'
+            f'</div>'
+            f'<div class="prob-track">'
+            f'<div class="{fill_cls}" style="width:{min(max(pct, 0.5), 100.0):.2f}%;"></div>'
+            f'</div>'
+            f'</div>'
         )
-    navigation = st.session_state["weather_navigation"]
-    st.markdown(
-        '<div class="sidebar-footer"><strong><span style="color:#53c39a">●</span> Dịch vụ khí tượng</strong><br>'
-        'Dữ liệu trực tiếp từ Open-Meteo<br>Skycast · Weather Forecast</div>',
-        unsafe_allow_html=True,
-    )
-
-st.markdown(
-    f'<div class="topbar"><span>Trang chủ / <strong>{escape(navigation)}</strong></span>'
-    '<span class="topbar-status"><span class="status-dot"></span>Nguồn thời tiết · Open-Meteo</span></div>',
-    unsafe_allow_html=True,
-)
+    st.markdown("".join(html_parts), unsafe_allow_html=True)
 
 
-if navigation == "Tổng quan":
-    saved_forecasts = load_forecast_history()
-    st.markdown(
-        '<div class="brandline"><span class="brandmark">SC</span> SKYCAST · WEATHER</div>'
-        '<h1 class="page-heading">Trung tâm thời tiết</h1>'
-        '<p class="page-subtitle">Theo dõi điều kiện khí tượng và xem dự báo cho địa điểm bạn quan tâm.</p>'
-        '<section class="overview-hero"><span class="hero-eyebrow">DỰ BÁO THỜI TIẾT THÔNG MINH</span>'
-        '<h2>Theo dõi thời tiết, lên kế hoạch mỗi ngày</h2>'
-        '<p>Tìm địa điểm để xem thời tiết hiện tại, dự báo 6 ngày tiếp theo và ước tính nhiệt độ ngày mai bằng mô hình học máy.</p></section>',
-        unsafe_allow_html=True,
-    )
-    st.markdown("### Tổng quan hệ thống")
-    st.caption("Thông tin nhanh về các tính năng dự báo")
-    cards = st.columns(3, gap="medium")
-    cards[0].markdown(
-        '<div class="overview-card"><div class="overview-card-label">Tra cứu địa điểm</div>'
-        '<div class="overview-card-value">Toàn cầu</div>'
-        '<div class="overview-card-note">Tìm thành phố và tỉnh thành</div></div>',
-        unsafe_allow_html=True,
-    )
-    cards[1].markdown(
-        '<div class="overview-card"><div class="overview-card-label">Tầm dự báo</div>'
-        '<div class="overview-card-value">7 ngày</div>'
-        '<div class="overview-card-note">Hôm nay và 6 ngày tiếp theo</div></div>',
-        unsafe_allow_html=True,
-    )
-    cards[2].markdown(
-        f'<div class="overview-card"><div class="overview-card-label">Lượt dự báo đã lưu</div>'
-        f'<div class="overview-card-value">{len(saved_forecasts)}</div>'
-        '<div class="overview-card-note">Lịch sử trên thiết bị này</div></div>',
-        unsafe_allow_html=True,
-    )
-    st.markdown("### Quy trình dự báo")
-    st.markdown(
-        '<div class="info-panel"><h3>Địa điểm → dữ liệu khí tượng → dự báo</h3>'
-        '<p>Ứng dụng tìm tọa độ thành phố, tải dự báo trực tiếp, rồi dùng model đã huấn luyện để đưa thêm một ước tính nhiệt độ ngày mai.</p></div>',
-        unsafe_allow_html=True,
-    )
-    st.button("Mở dự báo thời tiết", type="primary", on_click=open_forecast_page)
-    st.stop()
+def render_compare_prob_chart(results: list[dict], class_names: list[str]) -> None:
+    """Biểu đồ cột nhóm xác suất của các mô hình trên cùng 1 ảnh."""
+    fig, ax = plt.subplots(figsize=(8.6, 3.8))
+    fig.patch.set_facecolor("#FFFFFF")
+    ax.set_facecolor("#F8FBFF")
 
-if navigation == "Lịch sử dự báo":
-    history = load_forecast_history()
-    st.markdown(
-        '<div class="brandline"><span class="brandmark">▤</span> WEATHER HISTORY</div>'
-        '<h1 class="page-heading">Lịch sử dự báo</h1>'
-        '<p class="page-subtitle">Tra cứu các địa điểm và kết quả dự báo đã xem gần đây.</p>',
-        unsafe_allow_html=True,
+    x = np.arange(len(class_names))
+    n_models = len(results)
+    width = 0.78 / max(n_models, 1)
+
+    for idx, res in enumerate(results):
+        prob_map = {p["label"]: p["probability"] * 100 for p in res["probabilities"]}
+        vals = [prob_map.get(c, 0.0) for c in class_names]
+        offset = (idx - (n_models - 1) / 2.0) * width
+        color = MODEL_COLORS.get(res["model_name"], "#1B6CA8")
+        ax.bar(x + offset, vals, width=width, label=res["model_name"], color=color, edgecolor="white")
+
+    ax.set_xticks(x, [f"{CLASS_METADATA[c]['vi']}\n({c})" for c in class_names], fontsize=9)
+    ax.set_ylim(0, 108)
+    ax.set_ylabel("Xác suất (%)", color="#0F4C81")
+    ax.set_title("So sánh phân phối xác suất giữa các mô hình trên ảnh hiện tại", fontsize=11.5, fontweight="bold", color="#0A2A4A")
+    ax.grid(axis="y", color="#DCEBF7", linestyle="--", linewidth=0.7)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.spines["left"].set_color("#C5DDF0")
+    ax.spines["bottom"].set_color("#C5DDF0")
+    ax.legend(frameon=True, facecolor="#FFFFFF", edgecolor="#D5E6F5", ncol=min(n_models, 4), fontsize=8.5)
+    fig.tight_layout()
+    st.pyplot(fig, use_container_width=True)
+    plt.close(fig)
+
+
+def format_sample_name(path: Path) -> str:
+    prefix = path.stem.split("_")[0].lower()
+    vi = CLASS_METADATA.get(prefix, {}).get("vi", prefix)
+    return f"{vi} ({prefix}) — {path.name}"
+
+
+def build_summary_dataframe(eval_bundle: dict) -> pd.DataFrame:
+    rows = []
+    for m in eval_bundle.get("models", []):
+        rows.append(
+            {
+                "Mô hình": m["model_name"],
+                "Accuracy (%)": round(m["accuracy"] * 100, 2),
+                "Precision Macro (%)": round(m["precision_macro"] * 100, 2),
+                "Recall Macro (%)": round(m["recall_macro"] * 100, 2),
+                "F1 Macro (%)": round(m["f1_macro"] * 100, 2),
+                "F1 Weighted (%)": round(m["f1_weighted"] * 100, 2),
+                "Thời gian (ms/ảnh)": round(m["inference_ms_per_image"], 2),
+                "External Test (%)": (
+                    round(m["external_test_accuracy"] * 100, 2)
+                    if m.get("external_test_accuracy") is not None
+                    else None
+                ),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def page_predict(artifacts: dict, reports: dict) -> None:
+    render_hero(
+        "Supervised Learning · Computer Vision",
+        "Dự đoán & Phân loại thời tiết từ hình ảnh",
+        "Tải lên ảnh cảnh quan ngoài trời hoặc chọn ảnh mẫu để phân loại 5 trạng thái thời tiết "
+        "(Nhiều mây, Sương mù, Mưa, Nắng đẹp, Bình minh/Hoàng hôn) và so sánh trực tiếp giữa CNN, SVM và KNN.",
     )
-    count_col, latest_col = st.columns([1, 2], gap="medium")
-    count_col.metric("Tổng lượt đã lưu", len(history))
-    latest_col.metric("Lần gần nhất", history[0].get("saved_at", "—") if history else "—")
-    with st.container(border=True):
-        st.markdown("#### Danh sách dự báo")
-        st.caption("Mỗi địa điểm được lưu tối đa một lần trong ngày; lịch sử được giữ trên máy này.")
-        if history:
-            history_frame = pd.DataFrame(history)
-            columns = [column for column in ["location", "date", "condition", "temperature_c", "high_c", "low_c", "ml_estimate_c"] if column in history_frame]
-            history_frame = history_frame[columns].rename(columns={
-                "location": "Địa điểm", "date": "Ngày", "condition": "Thời tiết",
-                "temperature_c": "Hiện tại (°C)", "high_c": "Cao nhất (°C)",
-                "low_c": "Thấp nhất (°C)", "ml_estimate_c": "ML ngày mai (°C)",
-            })
-            st.dataframe(history_frame, use_container_width=True, hide_index=True)
-            csv_data = history_frame.to_csv(index=False).encode("utf-8-sig")
-            st.download_button("Tải lịch sử CSV", data=csv_data, file_name="weather_forecast_history.csv", mime="text/csv")
-            if st.button("Xóa lịch sử đã lưu"):
-                HISTORY_PATH.unlink(missing_ok=True)
-                st.rerun()
-        else:
-            st.info("Chưa có dự báo nào được lưu. Hãy chọn địa điểm ở trang Dự báo thời tiết.")
-    st.stop()
 
-st.markdown(
-    '<div class="brandline"><span class="brandmark">'
-    '<svg viewBox="0 0 32 32" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">'
-    '<path d="M7 20a5 5 0 0 1 2-9 8 8 0 0 1 15 3 3.5 3.5 0 0 1 0 7H7Z"/><path d="m12 24-1 2m7-2-1 2m7-2-1 2"/></svg>'
-    '</span> SKYCAST <span style="color:#7892aa;font-weight:500;letter-spacing:.02em;text-transform:none">Dự báo khí tượng</span></div>'
-    '<h1 class="page-heading">Thời tiết quanh bạn</h1>'
-    '<p class="page-subtitle">Chọn một địa điểm để xem điều kiện hiện tại và dự báo những ngày tới.</p>',
-    unsafe_allow_html=True,
-)
+    samples = list_sample_images(SAMPLES_DIR)
+    eval_bundle = reports.get("evaluation", {})
+    summary_df = build_summary_dataframe(eval_bundle)
 
-with st.form("location_search"):
-    search_col, button_col = st.columns([5, 1])
-    query = search_col.text_input(
-        "Tìm thành phố hoặc tỉnh/thành",
-        placeholder="Nhập tên thành phố, ví dụ: Đà Nẵng",
-    )
-    submitted = button_col.form_submit_button("Tìm địa điểm", use_container_width=True, type="primary")
-st.markdown('<p class="search-hint">Tìm địa điểm trên toàn thế giới · Ví dụ: Hà Nội, Việt Nam</p>', unsafe_allow_html=True)
+    col_left, col_right = st.columns([1.0, 1.3], gap="large")
 
-if submitted:
-    if len(query.strip()) < 2:
-        st.warning("Hãy nhập ít nhất 2 ký tự để tìm địa điểm.")
-    else:
-        try:
-            with st.spinner("Đang tìm địa điểm..."):
-                results = search_places(query.strip())
-            if results:
-                st.session_state["weather_places"] = results
-                st.session_state["weather_place_query"] = query.strip()
+    with col_left:
+        with st.container(border=True):
+            st.subheader("1. Nguồn ảnh đầu vào")
+            source_mode = st.radio(
+                "Chọn cách cung cấp ảnh",
+                ["Tải ảnh từ máy (JPG / PNG)", "Chọn ảnh mẫu có sẵn"],
+                horizontal=True,
+            )
+
+            selected_image: Image.Image | None = None
+            source_caption = ""
+            ground_truth_hint = None
+
+            if source_mode == "Tải ảnh từ máy (JPG / PNG)":
+                uploaded = st.file_uploader(
+                    "Kéo thả hoặc chọn ảnh thời tiết",
+                    type=["jpg", "jpeg", "png", "webp"],
+                )
+                if uploaded is not None:
+                    selected_image = Image.open(uploaded)
+                    source_caption = f"Tệp tải lên: {uploaded.name} · {selected_image.width}×{selected_image.height}px"
             else:
-                st.session_state.pop("weather_places", None)
-                st.info("Chưa tìm thấy địa điểm. Bạn thử tên thành phố khác nhé.")
-        except requests.RequestException:
-            st.error("Chưa kết nối được dịch vụ tìm địa điểm. Vui lòng thử lại sau.")
+                if not samples:
+                    st.warning("Chưa có ảnh mẫu trong `data/samples/`. Vui lòng chạy `python train.py`.")
+                else:
+                    sample_map = {format_sample_name(p): p for p in samples}
+                    chosen_name = st.selectbox("Thư viện ảnh mẫu (5 lớp thời tiết)", list(sample_map.keys()))
+                    chosen_path = sample_map[chosen_name]
+                    selected_image = Image.open(chosen_path)
+                    prefix = chosen_path.stem.split("_")[0].lower()
+                    if prefix in CLASS_METADATA:
+                        ground_truth_hint = f"{CLASS_METADATA[prefix]['vi']} ({prefix})"
+                    source_caption = f"Ảnh mẫu: {chosen_path.name} · {selected_image.width}×{selected_image.height}px"
 
-places = st.session_state.get("weather_places", [])
-ml_estimate = None
-if places:
-    labels = [place_label(place) for place in places]
-    selected_label = st.selectbox("Chọn địa điểm phù hợp", labels)
-    selected_place = places[labels.index(selected_label)]
-    timezone = selected_place.get("timezone", "auto")
-    try:
-        with st.spinner(f"Đang lấy dữ liệu khí tượng cho {selected_place['name']}..."):
-            data = get_forecast(
-                selected_place["latitude"], selected_place["longitude"], timezone
+            st.subheader("2. Chế độ suy luận")
+            inference_mode = st.radio(
+                "Chọn chế độ chạy mô hình",
+                [
+                    "So sánh cả 3 mô hình chính (CNN vs SVM vs KNN)",
+                    "So sánh tất cả 4 mô hình (MobileNetV2, Custom CNN, SVM, KNN)",
+                    "Chạy 1 mô hình riêng lẻ",
+                ],
             )
-        current = data["current"]
-        daily = data["daily"]
-        condition, icon = weather_info(int(current["weather_code"]))
-        location_name = place_label(selected_place)
-        current_time = datetime.fromisoformat(current["time"])
-        chance = daily.get("precipitation_probability_max", [None])[0]
-        st.markdown(
-            f'<div class="location-row"><h2 class="location-name">{escape(location_name)}</h2>'
-            f'<span class="update-pill"><span class="status-dot"></span>Cập nhật lúc {current_time:%H:%M}</span></div>',
-            unsafe_allow_html=True,
-        )
 
-        metrics = [
-            ("Độ ẩm", f"{current['relative_humidity_2m']}%", "drop"),
-            ("Tốc độ gió", f"{current['wind_speed_10m']:.0f} km/h", "wind"),
-            ("Khả năng mưa", f"{chance}%" if chance is not None else "—", "rain"),
-            ("Lượng mưa", f"{daily['precipitation_sum'][0]:g} mm", "drop"),
-        ]
-        metric_cards = "".join(
-            f'<article class="metric-card" style="animation-delay:{index * 55}ms">'
-            f'<div class="metric-label"><span class="metric-icon">{line_icon(icon_name)}</span>{label}</div>'
-            f'<div class="metric-value">{value}</div></article>'
-            for index, (label, value, icon_name) in enumerate(metrics)
-        )
-        st.markdown(
-            f'<section class="weather-layout" aria-label="Thời tiết hôm nay">'
-            f'<article class="weather-primary"><div class="today-date">Hôm nay · {current_time:%d/%m}</div>'
-            f'{weather_svg(icon, 68)}<div class="today-condition">{condition}</div>'
-            f'<div class="today-temperature">{current["temperature_2m"]:.0f}°</div>'
-            f'<div class="feels-like">Cảm giác như {current["apparent_temperature"]:.0f}°C</div>'
-            f'<div class="today-range"><div>↑ {daily["temperature_2m_max"][0]:.0f}° <span>Cao nhất</span></div>'
-            f'<div>↓ {daily["temperature_2m_min"][0]:.0f}° <span>Thấp nhất</span></div></div></article>'
-            f'<div class="metrics-grid" aria-label="Chỉ số khí tượng">{metric_cards}</div></section>',
-            unsafe_allow_html=True,
-        )
+            single_model_key = MODEL_KEYS[0]
+            if inference_mode == "Chạy 1 mô hình riêng lẻ":
+                single_model_key = st.selectbox("Chọn mô hình dự đoán", MODEL_KEYS)
 
-        try:
-            with st.spinner("Đang nạp mô hình học máy đã huấn luyện..."):
-                model = get_weather_model()
-            ml_estimate = predict_next_day_high(
-                model, daily, selected_place["latitude"], selected_place["longitude"]
-            )
-            test_metrics = get_weather_model_metrics().get("test", {})
-            tomorrow_official = daily["temperature_2m_max"][1]
+            if selected_image is not None:
+                st.image(selected_image, caption=source_caption, use_container_width=True)
+                if ground_truth_hint:
+                    st.info(f"Nhãn thực tế của ảnh mẫu: **{ground_truth_hint}**")
+
+    with col_right:
+        if selected_image is None:
             st.markdown(
-                f'<section class="ml-panel" aria-label="Dự đoán bằng học máy">'
-                f'<div class="ml-top"><div><span class="ml-badge">HỌC MÁY · RANDOM FOREST</span>'
-                f'<h3>Ước tính nhiệt độ cao ngày mai</h3>'
-                f'<p>Random Forest đã học từ lịch sử của 20 thành phố; dùng điều kiện dự báo hôm nay để ước tính.</p></div>'
-                f'<div class="ml-prediction">{ml_estimate:.1f}°C</div></div>'
-                f'<div class="ml-details"><span>Dự báo Open-Meteo: <strong>{tomorrow_official:.0f}°C</strong></span>'
-                f'<span>MAE kiểm tra: <strong>{test_metrics.get("mae_c", float("nan")):.1f}°C</strong></span>'
-                f'<span>MAE baseline: <strong>{test_metrics.get("persistence_mae_c", float("nan")):.1f}°C</strong></span>'
-                f'<span>Đánh giá trên {test_metrics.get("samples", 0):,} ngày test</span></div></section>',
+                """
+                <div class="bw-html-card" style="text-align:center; padding: 3rem 1.5rem;">
+                  <div style="color:#1D75BA; margin-bottom:0.75rem;">
+                    <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                  </div>
+                  <h3>Chưa có ảnh nào được chọn</h3>
+                  <p style="color:#4A657E; margin:0;">Hãy tải lên một bức ảnh thời tiết ở cột bên trái hoặc chuyển sang mục <b>Chọn ảnh mẫu có sẵn</b> để xem kết quả dự đoán ngay.</p>
+                </div>
+                """,
                 unsafe_allow_html=True,
             )
-        except (requests.RequestException, KeyError, ValueError, TypeError, IndexError, FileNotFoundError):
-            st.warning("Chưa tạo được dự đoán học máy lúc này. Dự báo thời tiết chính vẫn hoạt động bình thường.")
+        else:
+            if inference_mode == "Chạy 1 mô hình riêng lẻ":
+                res = predict_single_model(artifacts, single_model_key, selected_image)
+                st.markdown(
+                    f"""
+                    <div class="pred-hero">
+                      <div class="pred-hero-eyebrow">Kết quả phân loại · {escape(res['model_name'])}</div>
+                      <div class="pred-hero-main">
+                        <div class="pred-hero-label">{escape(res['predicted_vi'])} ({escape(res['predicted_en'])})</div>
+                        <div class="pred-hero-conf">{res['confidence']*100:.2f}%</div>
+                      </div>
+                      <div class="pred-hero-desc">{escape(res['description'])}</div>
+                      <div class="pred-hero-meta">
+                        <span>Thời gian suy luận: <b>{res['inference_ms']:.2f} ms</b></span>
+                        <span>Kích thước chuẩn hóa CNN: <b>224 × 224 px</b></span>
+                      </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
 
-        try:
-            save_forecast_history({
-                "location": location_name,
-                "date": current_time.date().isoformat(),
-                "saved_at": datetime.now().strftime("%d/%m/%Y %H:%M"),
-                "condition": condition,
-                "temperature_c": round(float(current["temperature_2m"]), 1),
-                "high_c": round(float(daily["temperature_2m_max"][0]), 1),
-                "low_c": round(float(daily["temperature_2m_min"][0]), 1),
-                "ml_estimate_c": round(float(ml_estimate), 1) if ml_estimate is not None else None,
-            })
-        except (OSError, ValueError, TypeError, KeyError):
-            st.caption("Không lưu được lượt dự báo vào lịch sử trên thiết bị này.")
+                with st.container(border=True):
+                    st.subheader("Phân phối xác suất theo từng lớp thời tiết")
+                    render_probability_bars(res["probabilities"], res["predicted_label"])
+            else:
+                target_keys = (
+                    ["CNN (MobileNetV2)", "SVM", "KNN"]
+                    if inference_mode.startswith("So sánh cả 3")
+                    else MODEL_KEYS
+                )
+                results = predict_all_models(artifacts, selected_image, model_keys=target_keys)
+                primary = results[0]
 
-        st.markdown(
-            '<div class="section-heading"><h3>Dự báo 6 ngày tiếp theo</h3>'
-            '<p>Nhiệt độ cao nhất / thấp nhất · °C</p></div>',
-            unsafe_allow_html=True,
-        )
-        forecast_cards = []
-        for index in range(1, 7):
-            forecast_date = date.fromisoformat(daily["time"][index])
-            day_name = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật"][forecast_date.weekday()]
-            day_condition, day_icon = weather_info(int(daily["weather_code"][index]))
-            forecast_cards.append(
-                f'<article class="forecast-card" style="animation-delay:{index * 50}ms">'
-                f'<div class="forecast-day">{day_name}</div><div class="forecast-date">{forecast_date:%d/%m}</div>'
-                f'<div class="forecast-icon-wrap">{weather_svg(day_icon)}</div>'
-                f'<div class="forecast-condition">{day_condition}</div>'
-                f'<div class="forecast-temps"><span>{daily["temperature_2m_max"][index]:.0f}°</span>'
-                f'<span class="low">{daily["temperature_2m_min"][index]:.0f}°</span></div></article>'
-            )
-        st.markdown(
-            f'<section class="forecast-grid" aria-label="Dự báo thời tiết 6 ngày">{"".join(forecast_cards)}</section>'
-            '<footer class="app-footer"><span>Dự báo được cập nhật từ dữ liệu khí tượng và có thể thay đổi.</span>'
-            '<span>Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a></span></footer>',
-            unsafe_allow_html=True,
-        )
-    except (requests.RequestException, KeyError, ValueError, TypeError):
-        st.error("Chưa lấy được dự báo cho địa điểm này. Vui lòng thử lại sau.")
-else:
+                preds = [r["predicted_label"] for r in results]
+                consensus_count = preds.count(primary["predicted_label"])
+                st.markdown(
+                    f"""
+                    <div class="pred-hero">
+                      <div class="pred-hero-eyebrow">Kết quả ưu tiên (CNN MobileNetV2) · Đồng thuận {consensus_count}/{len(results)} mô hình</div>
+                      <div class="pred-hero-main">
+                        <div class="pred-hero-label">{escape(primary['predicted_vi'])} ({escape(primary['predicted_en'])})</div>
+                        <div class="pred-hero-conf">{primary['confidence']*100:.2f}%</div>
+                      </div>
+                      <div class="pred-hero-desc">{escape(primary['description'])}</div>
+                      <div class="pred-hero-meta">
+                        <span>Tổng thời gian chạy {len(results)} mô hình: <b>{sum(r['inference_ms'] for r in results):.2f} ms</b></span>
+                      </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+
+                cards_html = ['<div class="compare-grid">']
+                for res in results:
+                    accent = MODEL_COLORS.get(res["model_name"], "#0F4C81")
+                    cards_html.append(
+                        f'<div class="compare-card" style="border-top-color:{accent};">'
+                        f'<span class="compare-model-tag">{escape(res["model_name"])}</span>'
+                        f'<div class="compare-pred">{escape(res["predicted_vi"])}</div>'
+                        f'<div class="compare-sub">Nhãn: <b>{escape(res["predicted_label"])}</b></div>'
+                        f'<div class="compare-sub">Độ tin cậy: <b>{res["confidence"]*100:.2f}%</b></div>'
+                        f'<div class="compare-sub">Thời gian: <b>{res["inference_ms"]:.2f} ms</b></div>'
+                        f'</div>'
+                    )
+                cards_html.append("</div>")
+                st.markdown("".join(cards_html), unsafe_allow_html=True)
+
+                with st.container(border=True):
+                    render_compare_prob_chart(results, artifacts["labels"])
+
+        if not summary_df.empty:
+            with st.container(border=True):
+                st.subheader("Bảng tóm tắt hiệu năng các mô hình trên tập Test")
+                st.dataframe(summary_df, use_container_width=True, hide_index=True)
+
+
+def page_eda(reports: dict) -> None:
+    render_hero(
+        "Exploratory Data Analysis",
+        "Phân tích & Trực quan hóa dữ liệu thời tiết",
+        "Kiểm tra chất lượng ảnh, phát hiện ảnh lỗi/trùng lặp, phân bố 5 lớp thời tiết và chiến lược chia Stratified Train / Val / Test.",
+    )
+    eda = reports.get("eda", {})
+    if not eda:
+        st.warning("Chưa có báo cáo EDA. Hãy chạy `python train.py`.")
+        return
+
+    splits = eda.get("split_counts", {})
     st.markdown(
-        '<div class="empty-state"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-        '<path d="M31 34H14a8 8 0 1 1 2-16 12 12 0 0 1 23 3 6.5 6.5 0 0 1-8 13Z"/><path d="m18 40-1 3m10-3-1 3m10-3-1 3"/></svg>'
-        '<h3>Bắt đầu với một địa điểm</h3><p>Tìm thành phố hoặc tỉnh/thành phía trên để xem dự báo.</p></div>',
+        f"""
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Tổng số ảnh hợp lệ</div>
+            <div class="kpi-value">{eda.get('total_valid_images', 0):,}</div>
+            <div class="kpi-sub">Đã loại {eda.get('duplicate_images_removed', 0)} ảnh trùng & {len(eda.get('corrupted_images', []))} ảnh lỗi</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Số lớp thời tiết</div>
+            <div class="kpi-value">{eda.get('num_classes', 0)} lớp</div>
+            <div class="kpi-sub">Tỷ lệ mất cân bằng max/min: {eda.get('imbalance_ratio_max_min', '-')}x</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Phân chia Train / Val / Test</div>
+            <div class="kpi-value">{splits.get('train', 0)} / {splits.get('val', 0)} / {splits.get('test', 0)}</div>
+            <div class="kpi-sub">Stratified 70% - 15% - 15%</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Độ phân giải trung bình</div>
+            <div class="kpi-value">{int(eda.get('width_stats', {}).get('mean', 0))}×{int(eda.get('height_stats', {}).get('mean', 0))}</div>
+            <div class="kpi-sub">Chuẩn hóa về 224×224 px cho CNN</div>
+          </div>
+        </div>
+        """,
         unsafe_allow_html=True,
     )
+
+    class_rows = []
+    split_by_cls = eda.get("split_by_class", {})
+    for cls_name in eda.get("classes", []):
+        meta = CLASS_METADATA.get(cls_name, {})
+        sp = split_by_cls.get(cls_name, {})
+        class_rows.append(
+            {
+                "Lớp (Folder)": cls_name,
+                "Tên tiếng Việt": meta.get("vi", cls_name),
+                "Tổng ảnh": eda.get("class_counts", {}).get(cls_name, 0),
+                "Train": sp.get("train", 0),
+                "Val": sp.get("val", 0),
+                "Test": sp.get("test", 0),
+                "Đặc điểm nhận diện thị giác": meta.get("description", ""),
+            }
+        )
+    with st.container(border=True):
+        st.subheader("Thống kê chi tiết theo từng lớp thời tiết")
+        st.dataframe(pd.DataFrame(class_rows), use_container_width=True, hide_index=True)
+
+    for title, filename in [
+        ("Phân bố số lượng ảnh theo lớp & tập Train/Val/Test", "eda_class_distribution.png"),
+        ("Độ phân giải ảnh và định dạng tệp", "eda_image_dimensions.png"),
+        ("Lưới ảnh mẫu các loại thời tiết", "eda_sample_grid.png"),
+    ]:
+        img_path = REPORTS_DIR / filename
+        if img_path.exists():
+            with st.container(border=True):
+                st.subheader(title)
+                st.image(str(img_path), use_container_width=True)
+
+
+def page_evaluation(reports: dict) -> None:
+    render_hero(
+        "Model Evaluation & Benchmarking",
+        "Đánh giá & So sánh hiệu năng CNN vs SVM vs KNN",
+        "Đánh giá công bằng trên cùng tập Test (Stratified 15%) và tập kiểm thử độc lập alien_test với các chỉ số Accuracy, Precision, Recall, F1-score và Confusion Matrix.",
+    )
+    eval_bundle = reports.get("evaluation", {})
+    if not eval_bundle:
+        st.warning("Chưa có dữ liệu đánh giá. Hãy chạy `python train.py`.")
+        return
+
+    summary_df = build_summary_dataframe(eval_bundle)
+    best_row = summary_df.sort_values("Accuracy (%)", ascending=False).iloc[0]
+
+    meta = eval_bundle.get("training_metadata", {})
+    st.markdown(
+        f"""
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Mô hình tốt nhất</div>
+            <div class="kpi-value" style="font-size:1.2rem;">{escape(str(best_row['Mô hình']))}</div>
+            <div class="kpi-sub">Đạt Accuracy cao nhất trên tập Test</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Test Accuracy cao nhất</div>
+            <div class="kpi-value">{best_row['Accuracy (%)']:.2f}%</div>
+            <div class="kpi-sub">F1-Macro: {best_row['F1 Macro (%)']:.2f}%</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Kích thước tập Test</div>
+            <div class="kpi-value">{meta.get('test_samples', 0)} ảnh</div>
+            <div class="kpi-sub">External alien_test: {meta.get('external_test_samples', 0)} ảnh</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Giảm chiều PCA (SVM/KNN)</div>
+            <div class="kpi-value">{meta.get('classical_raw_features', 0)} → {meta.get('classical_pca_components', 0)}</div>
+            <div class="kpi-sub">Giữ {meta.get('classical_pca_variance_retained', 0)*100:.1f}% phương sai</div>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    with st.container(border=True):
+        st.subheader("Bảng tổng hợp chỉ số đánh giá trên tập Test")
+        st.dataframe(summary_df, use_container_width=True, hide_index=True)
+
+    for title, filename in [
+        ("Biểu đồ so sánh hiệu năng & tốc độ suy luận", "model_comparison.png"),
+        ("Quá trình huấn luyện CNN (Loss & Accuracy qua từng Epoch)", "cnn_training_curves.png"),
+        ("Ma trận nhầm lẫn (Confusion Matrix) của từng mô hình", "confusion_matrices.png"),
+    ]:
+        img_path = REPORTS_DIR / filename
+        if img_path.exists():
+            with st.container(border=True):
+                st.subheader(title)
+                st.image(str(img_path), use_container_width=True)
+
+    with st.container(border=True):
+        st.subheader("Classification Report chi tiết & Nhận xét ưu/nhược điểm")
+        models = eval_bundle.get("models", [])
+        notes = eval_bundle.get("qualitative_analysis", {})
+        tabs = st.tabs([m["model_name"] for m in models])
+        for tab, m in zip(tabs, models):
+            with tab:
+                note = notes.get(m["model_name"], {})
+                c1, c2 = st.columns(2)
+                with c1:
+                    st.success(f"**Ưu điểm:** {note.get('pros', '')}")
+                with c2:
+                    st.info(f"**Hạn chế:** {note.get('cons', '')}")
+                st.code(m["classification_report_text"], language="text")
+
+
+def page_architecture(reports: dict) -> None:
+    render_hero(
+        "Architecture & Methodology",
+        "Kiến trúc hệ thống & Quyết định kỹ thuật",
+        "Tổng hợp rõ ràng quy trình tiền xử lý, trích xuất đặc trưng OpenCV, kiến trúc CNN/Transfer Learning và cơ sở so sánh thuật toán phục vụ báo cáo đồ án.",
+    )
+    meta = reports.get("evaluation", {}).get("training_metadata", {})
+
+    col1, col2 = st.columns(2, gap="large")
+    with col1:
+        st.markdown(
+            """
+            <div class="bw-html-card">
+              <h3>Nhánh 1: Deep Learning (CNN)</h3>
+              <p style="color:#4A657E; line-height:1.68;">
+                <b>1. Tiền xử lý & Augmentation:</b> Ảnh được resize đồng nhất <code>224×224</code> (RGB). Tập Train áp dụng
+                <code>RandomFlip</code>, <code>RandomRotation</code>, <code>RandomZoom</code> và <code>RandomContrast</code> ngay trong đồ thị Keras (tự tắt khi inference).
+              </p>
+              <p style="color:#4A657E; line-height:1.68;">
+                <b>2. CNN (MobileNetV2 Transfer Learning):</b> Dùng trọng số ImageNet qua 2 giai đoạn:
+                (a) Huấn luyện đầu phân loại với backbone đóng băng; (b) Fine-tuning 35 lớp cuối với learning rate nhỏ <code>1e-4</code> và <code>EarlyStopping</code>.
+              </p>
+              <p style="color:#4A657E; line-height:1.68; margin-bottom:0;">
+                <b>3. Custom CNN (Baseline tự xây dựng):</b> 4 khối <code>Conv2D → BatchNorm → ReLU → MaxPooling2D</code> (32→64→128→192 bộ lọc) kết hợp <code>GlobalAveragePooling2D</code> và <code>Dropout</code> để học từ đầu.
+              </p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with col2:
+        st.markdown(
+            f"""
+            <div class="bw-html-card">
+              <h3>Nhánh 2: Machine Learning cổ điển (SVM & KNN)</h3>
+              <p style="color:#4A657E; line-height:1.68;">
+                <b>1. Trích xuất đặc trưng OpenCV + NumPy ({meta.get('classical_raw_features', 830)} chiều):</b><br>
+                • <b>HSV Color Histogram (128d):</b> Nắm bắt tông màu bầu trời (xanh nắng, cam hoàng hôn, xám mưa).<br>
+                • <b>Color Moments BGR & HSV (12d):</b> Trung bình và độ lệch chuẩn ánh sáng/độ bão hòa.<br>
+                • <b>Edge, Gradient & Sharpness (18d):</b> Sobel magnitude/orientation, mật độ biên Canny và phương sai Laplacian để nhận diện độ mờ sương mù.<br>
+                • <b>Spatial 4×4 Grid (96d):</b> Phân bố màu theo vùng không gian (trời trên, đất dưới).<br>
+                • <b>HOG 64×64 (576d):</b> Cấu trúc hình khối mây và cảnh quan.
+              </p>
+              <p style="color:#4A657E; line-height:1.68; margin-bottom:0;">
+                <b>2. Chuẩn hóa & Giảm chiều:</b> <code>StandardScaler</code> + <code>PCA</code> giữ 95% phương sai
+                (còn <b>{meta.get('classical_pca_components', '-')}</b> thành phần chính) chỉ fit trên Train để tránh data leakage.
+                Sau đó tối ưu siêu tham số SVM (<code>{escape(str(meta.get('best_svm_config', {})))}</code>) và KNN (<code>{escape(str(meta.get('best_knn_config', {})))}</code>) trên Validation.
+              </p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+
+def main() -> None:
+    with st.sidebar:
+        st.markdown(
+            f"""
+            <div class="sidebar-brand">
+              <div class="sidebar-brand-icon">{ICON_CLOUD_SUN}</div>
+              <div>
+                <p class="sidebar-brand-title">WeatherVision ML</p>
+                <p class="sidebar-brand-sub">Multiclass Classification</p>
+              </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        selected_page = st.radio(
+            "Điều hướng",
+            [
+                "Dự đoán & So sánh",
+                "Phân tích dữ liệu (EDA)",
+                "Đánh giá & So sánh mô hình",
+                "Kiến trúc & Báo cáo",
+            ],
+        )
+
+        st.markdown(
+            """
+            <div class="sidebar-note">
+              <b>Bộ dữ liệu:</b> Kaggle Multiclass Weather Dataset (5 lớp)<br>
+              <b>Mô hình chính:</b> CNN (MobileNetV2)<br>
+              <b>Đối sánh:</b> Custom CNN, SVM, KNN
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    try:
+        artifacts = get_artifacts()
+    except FileNotFoundError as exc:
+        st.error(str(exc))
+        st.stop()
+
+    reports = get_reports()
+
+    if selected_page == "Dự đoán & So sánh":
+        page_predict(artifacts, reports)
+    elif selected_page == "Phân tích dữ liệu (EDA)":
+        page_eda(reports)
+    elif selected_page == "Đánh giá & So sánh mô hình":
+        page_evaluation(reports)
+    else:
+        page_architecture(reports)
+
+
+if __name__ == "__main__":
+    main()

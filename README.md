@@ -1,93 +1,108 @@
-# Dự báo thời tiết với Machine Learning
+# Phân loại thời tiết từ hình ảnh (Multiclass Weather Classification)
 
-Ứng dụng tìm địa điểm, hiển thị dự báo khí tượng và dùng một mô hình **Random Forest Regressor đã huấn luyện** để ước tính nhiệt độ cao nhất ngày mai. Bài toán học máy là hồi quy nhiệt độ theo °C. Dự báo Open-Meteo vẫn được hiển thị để đối chiếu.
+Đồ án môn **Học Máy (Machine Learning)** áp dụng **Supervised Learning** và **Computer Vision** để nhận diện 5 trạng thái thời tiết từ hình ảnh ngoài trời (`cloudy`, `foggy`, `rainy`, `shine`, `sunrise`), sử dụng bộ dữ liệu Kaggle [Multiclass Weather Dataset](https://www.kaggle.com/vijaygiitk/multiclass-weather-dataset).
 
-## 1. Lý thuyết và thuật toán
+Hệ thống triển khai mô hình ưu tiên **CNN (MobileNetV2 Transfer Learning)** kết hợp **Custom CNN** (tự xây dựng từ đầu), đối sánh công bằng với hai thuật toán học máy cổ điển **SVM** và **KNN** (Scikit-learn + trích xuất đặc trưng OpenCV/NumPy) trên cùng quy chuẩn đánh giá, và tích hợp vào ứng dụng **Streamlit** với giao diện **Xanh dương – Trắng** hiện đại.
 
-Mỗi mẫu học là một cặp ngày liền nhau. Đầu vào gồm thời tiết của ngày hiện tại, mã điều kiện WMO, tọa độ và mùa trong năm; nhãn là nhiệt độ cao nhất của ngày kế tiếp.
+---
 
-Random Forest tạo nhiều cây quyết định trên các mẫu bootstrap và các tập đặc trưng ngẫu nhiên, sau đó lấy trung bình dự đoán. Cách này học được quan hệ phi tuyến giữa nhiệt độ, mưa, gió, mùa và vị trí, đồng thời ít nhạy với thang đo của từng biến. Mô hình có thể kém chính xác ở địa điểm hoặc thời tiết cực đoan chưa được đại diện trong dữ liệu.
+## 1. Cấu trúc thư mục dự án
 
-## 2. Dữ liệu và phân tích
+```text
+E:\Machine-Learning\
+├── data/
+│   ├── raw/                     # Dữ liệu gốc tải từ Kaggle (bỏ qua trong Git)
+│   ├── samples/                 # 10 ảnh mẫu đại diện 5 lớp phục vụ demo nhanh trên Streamlit
+│   ├── splits.csv               # Bảng chia Stratified Train / Validation / Test (70% / 15% / 15%)
+│   └── external_test.csv        # Chỉ mục 30 ảnh kiểm thử độc lập (alien_test + test.csv)
+├── models/
+│   ├── cnn_mobilenetv2.keras    # Mô hình chính: CNN Transfer Learning (MobileNetV2)
+│   ├── cnn_custom.keras         # Mô hình đối chứng: Custom CNN 4 khối tích chập
+│   ├── svm_model.joblib         # Mô hình SVM tối ưu trên tập Validation
+│   ├── knn_model.joblib         # Mô hình KNN tối ưu trên tập Validation
+│   ├── feature_pipeline.joblib  # Bộ biến đổi StandardScaler + PCA (giữ >95% phương sai)
+│   └── labels.json              # Danh sách nhãn chuẩn, mô tả tiếng Việt và siêu tham số
+├── reports/
+│   ├── eda_class_distribution.png
+│   ├── eda_image_dimensions.png
+│   ├── eda_sample_grid.png
+│   ├── eda_summary.json
+│   ├── cnn_training_curves.png
+│   ├── confusion_matrices.png
+│   ├── model_comparison.png
+│   ├── evaluation_results.json
+│   └── classification_reports.txt
+├── src/
+│   ├── config.py                # Đường dẫn, nhãn lớp, bảng màu Xanh-Trắng, hằng số
+│   ├── dataset.py               # Tải Kaggle via kagglehub, kiểm tra ảnh lỗi/trùng lặp, chia dữ liệu
+│   ├── eda.py                   # Phân tích dữ liệu khám phá (EDA) & sinh biểu đồ
+│   ├── features.py              # Trích xuất 830 đặc trưng OpenCV/NumPy + StandardScaler + PCA
+│   ├── models_cnn.py            # Kiến trúc Custom CNN, MobileNetV2 & Data Augmentation (Keras)
+│   ├── evaluation.py            # Tính chỉ số, vẽ Confusion Matrix, Learning Curves & so sánh
+│   └── predictor.py             # Module suy luận hợp nhất cho Streamlit
+├── train.py                     # Script chạy toàn bộ pipeline EDA -> Train -> Evaluate -> Save
+├── app.py                       # Ứng dụng Streamlit giao diện Xanh - Trắng
+├── requirements.txt             # Thư viện Python cần thiết
+└── README.md                    # Tài liệu hướng dẫn và tổng hợp báo cáo
+```
 
-- `prepare_weather_data.py` tải dữ liệu ngày từ năm 2018 của 20 thành phố thuộc nhiều vùng khí hậu bằng [Open-Meteo Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api). Tệp dữ liệu được lưu tại `data/weather_forecast_daily.csv`.
-- `train_weather_model.py` làm sạch dữ liệu và lưu bộ dữ liệu dùng cho huấn luyện tại `data/clean_data.csv` mỗi lần chạy.
-- Biến đầu vào: nhiệt độ cao/thấp, lượng mưa, mã thời tiết WMO, tốc độ gió cao nhất, vĩ độ/kinh độ và ngày trong năm.
-- Mục tiêu: `target_temperature_2m_max` — nhiệt độ cao nhất ngày tiếp theo.
-- Dữ liệu là tái phân tích ERA5 dạng lưới, không phải phép đo trực tiếp tại từng trạm.
-- `train_weather_model.py` tạo biểu đồ phân bố mục tiêu, nhiệt độ trung bình theo thành phố, ma trận tương quan, mức độ quan trọng đặc trưng và biểu đồ dự đoán so với thực tế trong `reports/`.
+---
 
-Tập dữ liệu hiện có 65.120 dòng thô của 20 thành phố, từ 2018-01-01 đến 2026-11-29. Sau xử lý còn 65.100 mẫu; 20 dòng cuối mỗi thành phố không có nhãn ngày kế tiếp nên bị bỏ. Nhiệt độ cao mục tiêu có trung bình 24,68°C, độ lệch chuẩn 8,34°C và khoảng quan sát từ −16,3°C đến 47,3°C.
+## 2. Hướng dẫn cài đặt và chạy dự án
 
-### Biểu đồ khám phá
-
-![Phân bố nhiệt độ cao và mức trung bình theo thành phố](reports/weather_data_overview.png)
-
-![Ma trận tương quan các biến số](reports/weather_feature_correlation.png)
-
-## 3. Tiền xử lý và ví dụ
-
-Tiền xử lý loại các dòng thiếu giá trị đầu vào hoặc nhãn, sắp xếp theo ngày, đổi `weather_code` thành biến phân loại và one-hot encode. Ngày trong năm được chuyển thành cặp sin/cos để tháng 12 và tháng 1 không bị xem là quá xa nhau. Các biến số không cần chuẩn hóa cho Random Forest.
-
-Ví dụ trên một mẫu lịch sử ở Hà Nội: đầu vào ngày 31/12/2024 có nhiệt độ cao/thấp 22,0/14,1°C, mưa 0 mm, mã WMO 3, gió tối đa 12,2 km/h và tọa độ 21,0285°N, 105,8542°E. Model dự đoán ngày 01/01/2025 đạt 22,9°C; giá trị lịch sử thực tế trong tập là 24,2°C. Đây là một ví dụ đơn lẻ, không thay cho chỉ số đánh giá toàn tập. Ứng dụng dùng dự báo ngày hiện tại từ Open-Meteo làm đầu vào thực tế cho bước này.
-
-## 4. Huấn luyện và đánh giá
-
+### Bước 1: Tạo môi trường ảo và cài đặt thư viện
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
-python prepare_weather_data.py
-python train_weather_model.py
 ```
 
-Tập được chia theo **ngày của nhãn dự đoán** để tránh rò rỉ qua ranh giới năm: train có `target_date` trước 2024, validation có `target_date` trong 2024 để chọn cấu hình, test có `target_date` từ năm 2025 trở đi. Script so sánh bốn cấu hình Random Forest trên validation rồi đánh giá cấu hình tốt nhất trên test chưa dùng khi tinh chỉnh.
+### Bước 2: Chuẩn bị dữ liệu Kaggle & Huấn luyện toàn bộ mô hình
+Script `train.py` tự động tải bộ dữ liệu `vijaygiitk/multiclass-weather-dataset` thông qua `kagglehub` (không cần cấu hình `kaggle.json` cho dataset công khai), đồng bộ vào `data/raw/`, chạy EDA, tiền xử lý, huấn luyện 4 mô hình và lưu toàn bộ mô hình/biểu đồ:
 
-Các mốc baseline là persistence (nhiệt độ cao ngày mai bằng nhiệt độ cao hôm nay) và dự đoán bằng trung bình tập train. Báo cáo gồm MAE, RMSE, R² và số mẫu test. Kết quả được ghi tại `reports/weather_model_metrics.json`.
+```powershell
+python train.py
+```
 
-Kết quả của lần chạy hiện tại:
+> **Lưu ý nếu tải thủ công từ Kaggle:** Tải và giải nén dataset từ `https://www.kaggle.com/vijaygiitk/multiclass-weather-dataset` vào `data/raw/dataset/` (chứa các thư mục con `cloudy/`, `foggy/`, `rainy/`, `shine/`, `sunrise/`), sau đó chạy `python train.py`.
 
-| Chỉ số trên tập test (2025-01-01 đến 2026-11-29) | Kết quả |
-|---|---:|
-| Số mẫu | 13.980 |
-| Random Forest — MAE | 1,74 °C |
-| Baseline persistence — MAE | 1,90 °C |
-| Baseline trung bình — MAE | 6,80 °C |
-| Random Forest — RMSE | 2,45 °C |
-| Random Forest — R² | 0,918 |
-
-Trên tập validation năm 2024 (MAE 1,63°C), cấu hình tốt nhất là `n_estimators=200`, `min_samples_leaf=5`, `max_features=0.8`, `max_depth=22`. Test MAE thấp hơn baseline persistence khoảng 8,4% trong lần chạy này.
-
-![Mức độ quan trọng của đặc trưng](reports/weather_feature_importance.png)
-
-![Dự đoán so với thực tế trên tập test](reports/weather_test_predictions.png)
-
-Mô hình cuối lưu tại `models/weather_high_model.joblib`. Các biểu đồ phân tích và đánh giá được lưu dưới `reports/`. Chạy lại bước tải dữ liệu để cập nhật tập dữ liệu; sau đó chạy huấn luyện để tạo lại model và báo cáo.
-
-**Giới hạn đánh giá:** tập test kiểm tra các ngày mới hơn ở 20 thành phố đã có trong train; chỉ số này chưa chứng minh độ chính xác tại một thành phố hoàn toàn mới. Trong test, đầu vào lịch sử là dữ liệu ERA5; khi chạy app, đầu vào ngày hiện tại là dự báo từ Open-Meteo nên phân phối có thể khác. Vì vậy MAE test không phải cam kết sai số khi dùng trực tiếp và kết quả ML ở địa điểm mới chỉ nên xem là tham khảo.
-
-## 5. Ứng dụng minh họa
-
+### Bước 3: Chạy ứng dụng minh họa Streamlit
 ```powershell
 streamlit run app.py
 ```
 
-Nhập tên thành phố, chọn kết quả phù hợp. Ứng dụng lấy dự báo khí tượng, nạp model đã lưu và hiển thị ước tính học máy cho nhiệt độ cao ngày mai cạnh dự báo Open-Meteo. Nếu chưa có model, chạy hai lệnh thu thập và huấn luyện ở trên. Model đã lưu được dùng trực tiếp khi inference, không huấn luyện lại mỗi lần mở trang.
+---
 
-## Cấu trúc chính
+## 3. Tóm tắt kết quả thực nghiệm (dùng cho báo cáo & thuyết trình)
 
-| Tệp | Vai trò |
-|---|---|
-| `prepare_weather_data.py` | Thu thập và tạo bộ dữ liệu đa thành phố |
-| `train_weather_model.py` | Làm sạch, lưu `data/clean_data.csv`, EDA, baseline, tinh chỉnh, đánh giá và lưu model |
-| `weather_ml.py` | Nạp model đã huấn luyện và chuẩn bị đầu vào dự đoán |
-| `app.py` | Ứng dụng Streamlit và hiển thị dự báo |
-| `data/weather_forecast_daily.csv` | Dữ liệu lịch sử dùng cho huấn luyện |
-| `data/clean_data.csv` | Dữ liệu đã lọc thiếu/vô hạn, chuẩn hóa kiểu mã thời tiết và thêm đặc trưng mùa |
-| `models/weather_high_model.joblib` | Random Forest pipeline đã huấn luyện |
-| `reports/` | Metrics, feature importance và biểu đồ |
+### 3.1. Phân tích & Làm sạch dữ liệu (EDA)
+- Tổng số ảnh quét từ 5 thư mục lớp gốc: **1.500 ảnh**.
+- Kiểm tra toàn vẹn OpenCV/Pillow: **0 ảnh lỗi**; chuẩn hóa đồng nhất các ảnh grayscale (`L`), `RGBA`, bảng màu (`P`) về không gian 3 kênh.
+- Kiểm tra băm MD5: phát hiện và loại bỏ **38 ảnh trùng lặp chính xác**, giữ lại **1.462 ảnh duy nhất** (tránh rò rỉ dữ liệu giữa Train và Test).
+- Phân bố lớp khá cân bằng (`max/min = 1.4x`): `sunrise` (345), `cloudy` (291), `foggy` (291), `rainy` (288), `shine` (247).
+- Chia Stratified theo tỷ lệ **70% Train (1.023) / 15% Validation (219) / 15% Test (220)**, cộng thêm tập kiểm thử độc lập bên ngoài `alien_test` (**30 ảnh**).
 
-## Lưu ý nguồn dữ liệu
+### 3.2. Thiết kế 2 nhánh mô hình
+1. **Nhánh Deep Learning (CNN):**
+   - Ảnh chuẩn hóa về `224×224` RGB; tập Train áp dụng Data Augmentation (`RandomFlip`, `RandomRotation`, `RandomZoom`, `RandomContrast`) tích hợp trong đồ thị Keras.
+   - **CNN (MobileNetV2 Transfer Learning):** Huấn luyện 2 giai đoạn (10 epoch Feature Extraction với backbone đóng băng + Fine-tuning 35 lớp cuối với `lr = 1e-4` và `EarlyStopping`).
+   - **Custom CNN:** 4 khối `Conv2D → BatchNormalization → ReLU → MaxPooling2D` (32 → 64 → 128 → 192 bộ lọc) + `GlobalAveragePooling2D` + `Dropout(0.35)`.
+2. **Nhánh Machine Learning cổ điển (SVM & KNN):**
+   - Trích xuất **830 đặc trưng** từ OpenCV + NumPy: HSV Color Histogram (128d), Color Moments BGR/HSV (12d), Sobel Gradient/Canny Edge Density/Laplacian Sharpness (18d), Spatial 4×4 Grid (96d) và HOG 64×64 (576d).
+   - Chuẩn hóa bằng `StandardScaler` và giảm chiều bằng `PCA` giữ **95,02% phương sai** (còn **414 thành phần**), chỉ `fit` trên tập Train.
+   - Tối ưu trên Validation: **SVM** (`kernel='linear', C=1.0`, Val Acc 84,93%) và **KNN** (`n_neighbors=11, weights='distance', metric='cosine'`, Val Acc 82,19%).
 
-Open-Meteo cung cấp dữ liệu và API cho mục đích phi thương mại/giáo dục theo giấy phép CC BY 4.0; cần ghi nguồn và kiểm tra [điều khoản sử dụng](https://open-meteo.com/en/terms) trước khi triển khai.
+### 3.3. Kết quả đánh giá trên tập Test (220 ảnh) & External Test (30 ảnh)
+
+| Mô hình | Test Accuracy | Macro Precision | Macro Recall | Macro F1 | Weighted F1 | External Test (`alien_test`) | Thời gian suy luận (ms/ảnh) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **CNN (MobileNetV2)** | **95.91%** | **95.88%** | **95.62%** | **95.70%** | **95.91%** | **100.00%** | 1159.36 ms |
+| **Custom CNN** | 90.91% | 91.69% | 90.58% | 90.89% | 91.01% | 86.67% | 2626.18 ms |
+| **KNN** | 83.64% | 84.35% | 83.22% | 83.22% | 83.41% | 80.00% | 6.81 ms |
+| **SVM** | 82.73% | 82.65% | 82.58% | 82.53% | 82.69% | 73.33% | **4.79 ms** |
+
+### 3.4. Nhận xét ngắn gọn phục vụ thuyết trình
+- **CNN (MobileNetV2)** vượt trội rõ rệt (+12–13% Accuracy so với SVM/KNN và +5% so với Custom CNN) nhờ học được biểu diễn phân cấp đa tầng từ các bộ lọc thị giác pre-trained, phân biệt rất tốt các ca dễ nhầm giữa `cloudy` và `foggy` hay `rainy`.
+- **Custom CNN** đạt >90% dù huấn luyện từ đầu trên 1.023 ảnh nhờ `BatchNormalization`, `GlobalAveragePooling2D` và Data Augmentation, là mô hình trực quan để giải thích cơ chế trích xuất bản đồ đặc trưng (feature maps).
+- **SVM và KNN** có tốc độ suy luận rất nhanh (<10 ms/ảnh sau trích xuất đặc trưng OpenCV) nhưng bị giới hạn bởi năng lực biểu diễn của đặc trưng thủ công khi điều kiện ánh sáng hoặc góc chụp thay đổi mạnh.

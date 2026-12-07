@@ -1,0 +1,77 @@
+{
+  "dataset_root": "data/raw/dataset",
+  "total_valid_images": 1462,
+  "corrupted_images": [],
+  "duplicate_images_removed": 38,
+  "split_counts": {
+    "train": 1023,
+    "test": 220,
+    "val": 219
+  },
+  "num_classes": 5,
+  "classes": [
+    "cloudy",
+    "foggy",
+    "rainy",
+    "shine",
+    "sunrise"
+  ],
+  "class_counts": {
+    "cloudy": 291,
+    "foggy": 291,
+    "rainy": 288,
+    "shine": 247,
+    "sunrise": 345
+  },
+  "split_by_class": {
+    "cloudy": {
+      "test": 43,
+      "train": 204,
+      "val": 44
+    },
+    "foggy": {
+      "test": 44,
+      "train": 204,
+      "val": 43
+    },
+    "rainy": {
+      "test": 44,
+      "train": 201,
+      "val": 43
+    },
+    "shine": {
+      "test": 37,
+      "train": 173,
+      "val": 37
+    },
+    "sunrise": {
+      "test": 52,
+      "train": 241,
+      "val": 52
+    }
+  },
+  "imbalance_ratio_max_min": 1.4,
+  "extensions": {
+    "jpg": 1429,
+    "jpeg": 32,
+    "png": 1
+  },
+  "color_modes": {
+    "RGB": 1456,
+    "L": 2,
+    "RGBA": 2,
+    "P": 2
+  },
+  "width_stats": {
+    "min": 158,
+    "median": 326.0,
+    "mean": 585.4,
+    "max": 6757
+  },
+  "height_stats": {
+    "min": 110,
+    "median": 264.0,
+    "mean": 409.2,
+    "max": 4507
+  }
+}

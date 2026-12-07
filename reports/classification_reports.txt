@@ -1,0 +1,65 @@
+=== BÁO CÁO ĐÁNH GIÁ MÔ HÌNH PHÂN LOẠI THỜI TIẾT ===
+
+--- CNN (MobileNetV2) ---
+Accuracy: 95.91% | Macro F1: 95.70% | Weighted F1: 95.91% | Latency: 1159.36 ms/ảnh
+External Unseen Test (alien_test): 100.00%
+              precision    recall  f1-score   support
+
+      cloudy     0.9130    0.9767    0.9438        43
+       foggy     0.9333    0.9545    0.9438        44
+       rainy     0.9773    0.9773    0.9773        44
+       shine     0.9706    0.8919    0.9296        37
+     sunrise     1.0000    0.9808    0.9903        52
+
+    accuracy                         0.9591       220
+   macro avg     0.9588    0.9562    0.9570       220
+weighted avg     0.9602    0.9591    0.9591       220
+
+
+--- Custom CNN ---
+Accuracy: 90.91% | Macro F1: 90.89% | Weighted F1: 91.01% | Latency: 2626.18 ms/ảnh
+External Unseen Test (alien_test): 86.67%
+              precision    recall  f1-score   support
+
+      cloudy     1.0000    0.8837    0.9383        43
+       foggy     0.7885    0.9318    0.8542        44
+       rainy     0.8810    0.8409    0.8605        44
+       shine     0.9706    0.8919    0.9296        37
+     sunrise     0.9444    0.9808    0.9623        52
+
+    accuracy                         0.9091       220
+   macro avg     0.9169    0.9058    0.9089       220
+weighted avg     0.9158    0.9091    0.9101       220
+
+
+--- SVM ---
+Accuracy: 82.73% | Macro F1: 82.53% | Weighted F1: 82.69% | Latency: 4.79 ms/ảnh
+External Unseen Test (alien_test): 73.33%
+              precision    recall  f1-score   support
+
+      cloudy     0.7447    0.8140    0.7778        43
+       foggy     0.7949    0.7045    0.7470        44
+       rainy     0.7778    0.7955    0.7865        44
+       shine     0.8919    0.8919    0.8919        37
+     sunrise     0.9231    0.9231    0.9231        52
+
+    accuracy                         0.8273       220
+   macro avg     0.8265    0.8258    0.8253       220
+weighted avg     0.8283    0.8273    0.8269       220
+
+
+--- KNN ---
+Accuracy: 83.64% | Macro F1: 83.22% | Weighted F1: 83.41% | Latency: 6.81 ms/ảnh
+External Unseen Test (alien_test): 80.00%
+              precision    recall  f1-score   support
+
+      cloudy     0.9118    0.7209    0.8052        43
+       foggy     0.8378    0.7045    0.7654        44
+       rainy     0.7407    0.9091    0.8163        44
+       shine     0.8649    0.8649    0.8649        37
+     sunrise     0.8621    0.9615    0.9091        52
+
+    accuracy                         0.8364       220
+   macro avg     0.8435    0.8322    0.8322       220
+weighted avg     0.8431    0.8364    0.8341       220
+
