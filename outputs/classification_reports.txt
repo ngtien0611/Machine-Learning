@@ -1,0 +1,40 @@
+===== SVM =====
+              precision    recall  f1-score   support
+
+      cloudy       0.71      0.75      0.73        60
+       foggy       0.75      0.67      0.71        60
+       rainy       0.76      0.83      0.79        60
+       shine       0.79      0.60      0.68        50
+     sunrise       0.75      0.86      0.80        70
+
+    accuracy                           0.75       300
+   macro avg       0.75      0.74      0.74       300
+weighted avg       0.75      0.75      0.75       300
+
+
+===== KNN =====
+              precision    recall  f1-score   support
+
+      cloudy       1.00      0.10      0.18        60
+       foggy       0.91      0.35      0.51        60
+       rainy       0.31      0.97      0.47        60
+       shine       0.30      0.16      0.21        50
+     sunrise       0.68      0.57      0.62        70
+
+    accuracy                           0.44       300
+   macro avg       0.64      0.43      0.40       300
+weighted avg       0.65      0.44      0.41       300
+
+
+===== Decision Tree =====
+              precision    recall  f1-score   support
+
+      cloudy       0.35      0.33      0.34        60
+       foggy       0.48      0.40      0.44        60
+       rainy       0.59      0.60      0.60        60
+       shine       0.26      0.30      0.28        50
+     sunrise       0.51      0.54      0.52        70
+
+    accuracy                           0.44       300
+   macro avg       0.44      0.44      0.44       300
+weighted avg       0.45      0.44      0.44       300

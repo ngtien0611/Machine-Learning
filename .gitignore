@@ -4,3 +4,6 @@ __pycache__/
 .streamlit/secrets.toml
 data/raw/
 reports/_*
+models/tmp*.joblib
+outputs/.mplconfig/
+outputs/recognition_history.csv
